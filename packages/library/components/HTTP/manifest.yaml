@@ -3,7 +3,7 @@ name: HTTP
 schemaVersion: 1
 
 dependences:
-  platform: ^3.0.0
+  platform: ^3.1.0
   # What it needs of the board — only boards listing it run it.
   capabilities: [wifi]
 
@@ -13,8 +13,8 @@ schema:
   description: >
     Calls web APIs from the board — Request a URL (GET, POST…) with headers,
     a body and an auth token; the whole answer lands in a file the next
-    actions read (Read JSON, the Filesystem component), and Pick takes one
-    value out of its JSON right away. And serves them: Request Trigger runs
+    actions read (Read JSON, the Filesystem component), and Pick takes
+    values out of its JSON right away, each an output of its own. And serves them: Request Trigger runs
     a branch when a request comes in (a webhook), Respond answers it. Needs a
     network: WiFi's Connect before it.
 
@@ -22,9 +22,9 @@ schema:
   # computeWireConfigId in @henglosio/workflow) — each script's @action and
   # context.get() names must match: "http/<action>", "<action>/<config>".
   #
-  # A value is small (512 B by default): the answer goes to a file — Save To,
-  # or a temporary one (/tmp/http, cleared when a session starts) — and its
-  # path is published as `file`.
+  # The answer goes to a file — Save To, or a temporary one (/tmp/http,
+  # cleared when a session starts) — and its path is published as `file`:
+  # a whole body would take the board's memory, a file only the flash.
 
   credentials:
     - name: http_header
@@ -54,6 +54,7 @@ schema:
         branch that doesn't answers 200. A path outside it gets 404, another
         method 405, a request without Auth's header 401. Needs WiFi (Connect on Start).
       script: src/request_trigger.py
+      dynamicOutputSchema: { property: pick, nameField: name, sourceField: path }
       configurations:
         - displayName: Path
           name: path
@@ -86,10 +87,14 @@ schema:
           default: 80
         - displayName: Pick
           name: pick
-          description: One value from the body's JSON, by its path — sensor.temp, items.0; empty picks nothing. Published as `value`.
-          type: string
-          default: ""
-          placeholder: sensor.temp
+          description: >
+            Values from the body's JSON. Each row a Path — main.temp, items.0.name (a number steps
+            into a list) — and its output: Name, or the path's own (main_temp).
+            All read in one pass over the file, even a big one. One that isn't there is empty and said in `error` — the branch runs all the same.
+          type: list
+          items: { object: { path: string, name: string } }
+          maxItems: 10
+          default: []
         - displayName: Auth
           name: auth
           description: An HTTP Header Auth credential the request must carry (that header, that value) — else 401. Empty lets anyone in.
@@ -118,9 +123,6 @@ schema:
         - name: query
           type: any
           description: 'The query''s fields as an object — ?led=on&level=3 is { "led": "on", "level": "3" }.'
-        - name: value
-          type: any
-          description: What Pick found in the body — a number, true/false, text, or a list/object as JSON; empty when nothing was picked.
         - name: file
           type: string
           description: The file holding the body — bind it to Read JSON or Filesystem's Read; empty when there was none.
@@ -131,8 +133,8 @@ schema:
           type: string
           description: The address it came from — 192.168.0.12.
         - name: error
-          type: string
-          description: What Pick missed, or why the body couldn't be saved; empty when all went well.
+          type: { object: { code: string, message: string } }
+          description: What went wrong on the way (the branch starts all the same) — code body (the body couldn't be saved) or pick (what Pick missed); absent when all went well.
 
   actions:
 
@@ -142,6 +144,7 @@ schema:
         network, it took longer than Timeout, or the server answered 4xx/5xx
         (`error` says which). The board waits for the answer meanwhile.
       script: src/request.py
+      dynamicOutputSchema: { property: pick, nameField: name, sourceField: path }
       configurations:
         - displayName: Method
           name: method
@@ -171,12 +174,13 @@ schema:
         - displayName: Pick
           name: pick
           description: >
-            One value from the JSON answer, by its path — main.temp,
-            weather.0.description (a number steps into a list); empty picks
-            nothing. Published as `value`.
-          type: string
-          default: ""
-          placeholder: main.temp
+            Values from the JSON answer. Each row a Path — main.temp, items.0.name (a number steps
+            into a list) — and its output: Name, or the path's own (main_temp).
+            All read in one pass over the file, even a big one. One that misses on a 2xx answer is empty — it goes on (Out) all the same, with `error` (code pick) saying what.
+          type: list
+          items: { object: { path: string, name: string } }
+          maxItems: 10
+          default: []
         - displayName: Auth
           name: auth
           description: An HTTP Header Auth credential — the API key or token sent as a header. Empty sends none.
@@ -220,27 +224,23 @@ schema:
         - name: status
           type: integer
           description: The HTTP status — 200 OK, 404 not found, 500 server error…; 0 when no answer came.
-        - name: value
-          type: any
-          description: What Pick found — a number, true/false, text, or a list/object as JSON; empty when nothing was picked.
         - name: file
           type: string
           description: The file holding the whole answer, as text — bind it to Read JSON, Filesystem's Read, or open() it in a Code binding; empty for HEAD or when it failed.
         - name: size
           type: integer
           description: How many bytes the answer had.
-        - name: error
-          type: string
-          description: >
-            Why it went Fallback, or what Pick missed — no_network, dns, timeout,
-            refused, unreachable, http_404…, "pick: no field temp"; empty
-            when all went well.
 
     - displayName: Read JSON
       description: >
-        One value from a JSON file on the board — a Request's `file` (bind it),
-        or any other. Fallback when the file isn't there, isn't JSON, or has nothing at Pick.
+        Values from a JSON file on the board — a Request's `file` or a Request
+        Trigger's (bind it), or any other — each Pick row an output of its own.
+        The file is read through, not loaded, so a big one (a 64 KB webhook)
+        works. Fallback when the file isn't there, isn't JSON, or a pick finds
+        nothing or too much — the others published all the same. A big list
+        is read an item at a time (items.0, items.1…: Count says how many).
       script: src/read_json.py
+      dynamicOutputSchema: { property: pick, nameField: name, sourceField: path }
       configurations:
         - displayName: File
           name: file
@@ -251,17 +251,21 @@ schema:
           placeholder: /data/response.json
         - displayName: Pick
           name: pick
-          description: The value's path — main.temp, weather.0.description; empty takes the whole file (if it fits).
-          type: string
-          default: ""
-          placeholder: main.temp
+          description: >
+            Values from the file's JSON. Each row a Path — main.temp, items.0.name (a number steps
+            into a list) — and its output: Name, or the path's own (main_temp).
+            All read in one pass over the file, even a big one. One that isn't there is empty, and it goes out Fallback (error missing) with the others published.
+          type: list
+          items: { object: { path: string, name: string } }
+          maxItems: 10
+          default: []
       outputSchema:
-        - name: value
-          type: any
-          description: What Pick found — a number, true/false, text, or a list/object as JSON.
-        - name: error
-          type: string
-          description: Why it's Fallback — no_file, not_json, no field temp, value_too_large; empty otherwise.
+        - name: count
+          type: integer
+          description: >
+            How many items (a list) or fields (an object) the first Pick row
+            found — also when it's too large to publish whole, so a Repeat can
+            read it an item at a time (items.0, items.1…). 0 for anything else.
 
     - displayName: Respond
       description: >
@@ -300,7 +304,3 @@ schema:
           type: string
           default: ""
           placeholder: /www/index.html
-      outputSchema:
-        - name: error
-          type: string
-          description: Why it went Fallback — no_request, no_file; empty otherwise.

@@ -1,6 +1,6 @@
 import json
 
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 from . import server
 from .http import clamp, text
@@ -45,8 +45,7 @@ class RespondAction(HIOAction):
 		origin = getattr(context, "origin", None)
 		request = server.current if origin is None else getattr(origin, "request", None)
 		if request is None or request.answered:
-			context.set("error", "no_request")
-			return FALLBACK
+			return self.fail("no_request", "No request to answer — it's not in a Request Trigger's branch, or it was answered already")
 
 		status = int(clamp(context.get("respond/status") or 200, 100, 599))
 		kind = text(context.get("respond/content type"), "auto") or "auto"
@@ -57,12 +56,10 @@ class RespondAction(HIOAction):
 				open(file).close()
 			except OSError:
 				request.respond(500, b"no file")
-				context.set("error", "no_file")
-				return FALLBACK
+				return self.fail("no_file", "No file at " + file)
 			request.respond(status, content_type="application/octet-stream" if kind == "auto" else kind, file=file)
 		else:
 			body, content_type = _payload(context.get("respond/body"), kind)
 			request.respond(status, body, content_type)
 
-		context.set("error", "")
 		return SUCCESS

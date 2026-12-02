@@ -101,16 +101,19 @@ def rig(tmp_path, monkeypatch):
 	server.current = None
 
 
-def _arm(triggers, port, path="/webhook", method="ANY", pick=""):
-	assert triggers.arm(_Packet(10, [
+def _arm(triggers, port, path="/webhook", method="ANY", pick=()):
+	configs = [
 		_number("request trigger/port", port), _text("request trigger/path", path),
-		_text("request trigger/method", method), _text("request trigger/pick", pick),
-	])), triggers.lastError
+		_text("request trigger/method", method),
+	]
+	if pick:
+		configs.append(Config(generate_id("request trigger/pick"), DataType.LIST, json.dumps(list(pick)).encode()))
+	assert triggers.arm(_Packet(10, configs)), triggers.lastError
 
 
 def test_a_request_fires_it_and_respond_answers(rig):
 	port, triggers = rig
-	_arm(triggers, port, pick="sensor.temp")
+	_arm(triggers, port, pick=[{"path": "sensor.temp", "name": ""}])
 	assert triggers.poll() is None                  # nobody asked yet (the port opens)
 
 	body = json.dumps({"sensor": {"temp": 21.5}}).encode()
@@ -123,13 +126,13 @@ def test_a_request_fires_it_and_respond_answers(rig):
 	assert published[generate_id("method")] == "POST"
 	assert published[generate_id("path")] == "/webhook"
 	assert published[generate_id("query")] == {"led": "on"}
-	assert published[generate_id("value")] == pytest.approx(21.5)
+	assert published[generate_id("sensor_temp")] == pytest.approx(21.5)     # named after its path
 	assert published[generate_id("size")] == len(body)
 	with open(published[generate_id("file")]) as file:
 		assert json.load(file) == {"sensor": {"temp": 21.5}}
 
 	# Respond, in its branch.
-	pipeline = PipelineContext(16)
+	pipeline = PipelineContext()
 	pipeline.merge(_number("respond/status", 201))
 	pipeline.merge(_text("respond/body", '{"ok": true}'))
 	context = ActionContext(pipeline, {})
@@ -220,7 +223,7 @@ def test_auth_header_is_required(rig, tmp_path):
 
 def test_respond_outside_a_request_branch_goes_fallback():
 	server.current = None
-	context = ActionContext(PipelineContext(4), {})
+	context = ActionContext(PipelineContext(), {})
 	action = respond.RespondAction()
 	action.context = context
 	assert asyncio.run(action.execute(context)) == FALLBACK
@@ -263,7 +266,7 @@ def test_the_most_specific_base_path_takes_the_request(rig):
 	_arm(triggers, port, path="/api")
 	assert triggers.arm(_Packet(11, [
 		_number("request trigger/port", port), _text("request trigger/path", "/api/led/"),
-		_text("request trigger/method", "ANY"), _text("request trigger/pick", ""),
+		_text("request trigger/method", "ANY"),
 	])), triggers.lastError
 	triggers.poll()
 	answers = []
@@ -295,3 +298,30 @@ def test_a_new_run_closes_the_port_the_last_one_left_open(rig):
 		for name in [name for name in sys.modules if name.startswith("http_component_next_run")]:
 			del sys.modules[name]
 	assert route.waiting == []
+
+
+def test_picks_come_out_together_each_under_its_name(rig):
+	# A webhook's values at once — the body read through once; one that isn't
+	# there is "" and said in error (the branch runs all the same).
+	port, triggers = rig
+	_arm(triggers, port, pick=[
+		{"path": "order.id", "name": "Order_ID"}, {"path": "order.items.0.sku", "name": "first"},
+		{"path": "order.missing", "name": "nope"}, {"path": "order.id", "name": "file"},   # the trigger's own: left out
+		{"path": "order.items.1.sku", "name": ""},                                         # named after its path
+	])
+	assert triggers.poll() is None
+
+	body = json.dumps({"order": {"id": 77, "items": [{"sku": "A-1"}] * 500}}).encode()    # ~10 KB
+	answers = []
+	client = _ask(port, b"POST /webhook HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body), answers)
+
+	_, _, results = _poll_until(triggers)
+	published = _results(results)
+	assert published[generate_id("order_id")] == 77
+	assert published[generate_id("first")] == "A-1"
+	assert published[generate_id("nope")] == ""
+	assert published[generate_id("error")]["code"] == "pick" and "nope" in published[generate_id("error")]["message"]
+	assert published[generate_id("order_items_1_sku")] == "A-1"
+	assert published[generate_id("file")] != 77                     # still the body's file
+	triggers.finish(10)
+	client.join(5)

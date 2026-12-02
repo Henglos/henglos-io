@@ -1,9 +1,9 @@
 import gc
 import json
 
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS, fail
 
-from .http import PathError, clamp, pick, publish_value, text
+from .http import clamp, pick_many, picks, publish_picks, text
 
 
 # HTTP / Request — calls a URL over the board's network (WiFi's Connect
@@ -13,17 +13,20 @@ from .http import PathError, clamp, pick, publish_value, text
 # The body is streamed to a file — Save To, or a temporary one of its own
 # (TEMP_DIR, cleared when a session starts) — and published as "file", its
 # path: the next actions read it whole (Read JSON, Filesystem's Read, a Code
-# binding). Pick takes one value out of it as JSON. The request blocks the
+# binding). Pick takes values out of it as JSON, each under its name. The request blocks the
 # board while it runs — Timeout bounds it.
 #
 # Wire ids:
 #   ACTION_ID  "http/request"
 #   configs    "request/method", "request/url", "request/content type", "request/save to",
-#              "request/pick" (string/options -> str), "request/headers" (list of { name, value }),
+#              "request/pick" (list of { path, name }), "request/headers" (list of { name, value }),
 #              "request/body" (any), "request/auth" (credential -> its file's path),
 #              "request/timeout" (integer, ms)
-#   outputs    "status", "size" (int), "file", "error" (text), "value" (any)
-#   goes out   Success (Out) on a 2xx answer, Fallback otherwise
+#   outputs    "status", "size" (int), "file", and one per Pick row, by its name
+#   goes out   Success (Out) on a 2xx answer, Fallback otherwise — "error" { code, message }
+#              saying why (no_url, no_network, dns, timeout, refused, unreachable,
+#              out_of_memory, save_failed, failed, http_404…); on Out, a Pick that
+#              missed is an "error" too (code "pick")
 
 _TIMEOUT_MS = 10000
 _CHUNK = 512
@@ -210,13 +213,45 @@ def _clear_temp() -> None:
 _clear_temp()
 
 
-def _fail(context, reason: str, status: int = 0) -> str:
+_OWN = ("status", "size", "file", "error")
+
+# Each reason's message — "error" (see _error()).
+_MESSAGES = {
+	"no_url": "No URL given",
+	"no_requests_module": "This board's MicroPython has no requests module",
+	"no_network": "Not on a network — connect first (WiFi's Connect)",
+	"dns": "The server's name didn't resolve",
+	"timeout": "No answer within Timeout",
+	"refused": "The server refused the connection",
+	"unreachable": "The server can't be reached",
+	"out_of_memory": "Out of memory",
+	"save_failed": "Couldn't save the body",
+	"failed": "The request failed",
+}
+
+
+def _error(reason: str):
+	# A reason ("dns", "out_of_memory (python 21 KB)", "failed: …", "http_404")
+	# -> (code, message).
+	if reason.startswith("http_"):
+		return reason, "The server answered " + reason[5:]
+	if ": " in reason:                                  # "failed: what it said"
+		code, detail = reason.split(": ", 1)
+		return code, _MESSAGES.get(code, code) + ": " + detail
+	if " (" in reason:                                  # "out_of_memory (python 21 KB)"
+		code, detail = reason.split(" (", 1)
+		return code, _MESSAGES.get(code, code) + " (" + detail
+	return reason, _MESSAGES.get(reason, reason)
+
+
+def _fail(context, wanted, reason: str, status: int = 0) -> str:
 	context.set("status", status)
 	context.set("size", 0)
 	context.set("file", "")
-	context.set("value", "")
-	context.set("error", reason)
-	return FALLBACK
+	for name, _ in wanted:
+		context.set(name, "")
+	code, message = _error(reason)
+	return fail(context, code, message)
 
 
 @action("http/request")
@@ -225,32 +260,32 @@ class RequestAction(HIOAction):
 	async def execute(self, context):
 		# Anything unexpected — out of memory in the TLS handshake, the most
 		# likely — is an Error saying what, not a Fallback without a word.
+		wanted = picks(context.get("request/pick"), _OWN)
 		try:
-			return self._request(context)
+			return self._request(context, wanted)
 		except MemoryError:
-			return _fail(context, "out_of_memory" + _memory())
+			return _fail(context, wanted, "out_of_memory" + _memory())
 		except Exception as error:
-			return _fail(context, "failed: %r" % (error,))
+			return _fail(context, wanted, "failed: %r" % (error,))
 
-	def _request(self, context):
+	def _request(self, context, wanted):
 
 		method = text(context.get("request/method"), "GET").upper()
 		url = text(context.get("request/url")).strip()
 		kind = text(context.get("request/content type"), "auto")
 		save_to = text(context.get("request/save to")).strip()
-		path = text(context.get("request/pick")).strip()
 		timeout = clamp(context.get("request/timeout") or _TIMEOUT_MS, 1000, 60000)
 
 		if not url:
-			return _fail(context, "no_url")
+			return _fail(context, wanted, "no_url")
 		if "://" not in url:
 			url = "http://" + url
 
 		requests = _requests()
 		if requests is None:
-			return _fail(context, "no_requests_module")
+			return _fail(context, wanted, "no_requests_module")
 		if not _online():
-			return _fail(context, "no_network")
+			return _fail(context, wanted, "no_network")
 
 		headers = _headers(context.get("request/headers"), _auth(text(context.get("request/auth"))))
 		data = None if method in _NO_BODY else _body(context.get("request/body"), kind, headers)
@@ -260,10 +295,10 @@ class RequestAction(HIOAction):
 		try:
 			response = _send(requests, method, url, data, headers, timeout / 1000)
 		except OSError as error:
-			return _fail(context, _reason(error))
+			return _fail(context, wanted, _reason(error))
 		except (ValueError, NotImplementedError) as error:
 			# A bad URL, or an answer requests doesn't read (chunked, a redirect loop).
-			return _fail(context, "failed: " + str(error))
+			return _fail(context, wanted, "failed: " + str(error))
 
 		status = response.status_code
 		size = 0
@@ -297,7 +332,7 @@ class RequestAction(HIOAction):
 		except OSError as error:
 			# Before the file opened, it's the file; after, the connection.
 			opening = target and file is None
-			return _fail(context, ("save_failed: " + str(error)) if opening else _reason(error), status)
+			return _fail(context, wanted, ("save_failed: " + str(error)) if opening else _reason(error), status)
 		finally:
 			if file is not None:
 				file.close()
@@ -307,26 +342,28 @@ class RequestAction(HIOAction):
 		context.set("size", size)
 		context.set("file", target)
 
-		error = "" if 200 <= status < 300 else "http_%d" % status
+		ok = 200 <= status < 300
+		error = "" if ok else "http_%d" % status
 
-		# Pick — out of the file the body went to.
-		if not path:
-			context.set("value", "")
-		else:
+		# Pick — out of the file the body went to, read through, not loaded:
+		# a big answer is picked from with a few KB.
+		for name, _ in wanted:
+			context.set(name, "")
+		if wanted:
 			picked = ""
-			try:
-				if not target:
-					raise PathError("no body")
-				with open(target) as source:
-					document = json.load(source)
-				picked = publish_value(context, pick(document, path))
-			except PathError as missing:
-				context.set("value", "")
-				picked = "pick: " + str(missing)
-			except (ValueError, OSError):
-				context.set("value", "")
-				picked = "pick: not JSON"
-			error = error or picked
+			if not target:
+				picked = "Pick: the answer has no body"
+			else:
+				try:
+					missing = publish_picks(context, wanted, pick_many(target, wanted))
+					picked = "Pick missing: " + missing if missing else ""
+				except (ValueError, OSError):
+					picked = "Pick: the answer isn't JSON"
+			if picked and ok:
+				# Out all the same — the answer came; what Pick missed, said.
+				context.set("error", {"code": "pick", "message": picked})
 
-		context.set("error", error)
-		return SUCCESS if 200 <= status < 300 else FALLBACK
+		if not ok:
+			code, message = _error(error)
+			return fail(context, code, message)
+		return SUCCESS
