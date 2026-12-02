@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 from .driver import pwm_on
 
@@ -44,8 +44,12 @@ class RotateAction(HIOAction):
 		span = _RANGE if span is None else span
 		counterclockwise = direction == "counterclockwise"
 
-		if pin is None or speed is None or stop <= 0 or not 0 <= span < stop:
-			return FALLBACK
+		if pin is None:
+			return self.fail("no_pin", "No Signal Pin set")
+		if speed is None:
+			return self.fail("no_value", "Speed is empty")
+		if stop <= 0 or not 0 <= span < stop:
+			return self.fail("pulse", "The pulses don't add up — Range (%s) must be under Stop (%s), both above 0" % (span, stop))
 
 		speed = min(max(speed, 0), 100)
 		offset = span * speed / 100

@@ -51,7 +51,7 @@ def _text(name: str, value: str) -> Config:
 
 
 def _run(action_class, *configs):
-	pipeline = PipelineContext(16)
+	pipeline = PipelineContext()
 	for config in configs:
 		pipeline.merge(config)
 	context = ActionContext(pipeline, {})

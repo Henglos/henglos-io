@@ -10,7 +10,7 @@ from .fs import FsError, checked, fail, folders, real, stat, text
 # Wire ids:
 #   ACTION_ID  "filesystem/write"
 #   configs    "write/file", "write/content", "write/mode" (string/options -> str)
-#   outputs    "file", "error" (text), "size" (int — the file's, after writing)
+#   outputs    "file", "size" (int — the file's, after writing)
 
 
 @action("filesystem/write")
@@ -40,5 +40,4 @@ class WriteAction(HIOAction):
 
 		context.set("file", path)
 		context.set("size", stat(path)[1])
-		context.set("error", "")
 		return SUCCESS

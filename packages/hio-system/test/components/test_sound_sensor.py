@@ -3,6 +3,7 @@
 # sample (round and round), and DO is the conftest's simulated Pin.
 
 import asyncio
+import json
 import importlib
 import os
 import struct
@@ -67,10 +68,11 @@ def _number(name: str, value: float) -> Config:
 
 
 def _run(action, *configs):
-	pipeline = PipelineContext(16)
+	pipeline = PipelineContext()
 	for config in configs:
 		pipeline.merge(config)
 	context = ActionContext(pipeline, {})
+	action.context = context                # as the runtime does
 	output = asyncio.run(action.execute(context))
 	values = {}
 	for config in context.results:
@@ -110,7 +112,7 @@ def test_detect_branches_on_do_alone():
 def test_no_pin_goes_out_fallback():
 	output, values = _run(read.ReadAction())
 	assert output == FALLBACK
-	assert values[generate_id("error")] == b"no_pin"
+	assert json.loads(values[generate_id("error")])["code"] == "no_pin"
 
 
 def test_the_trigger_catches_do_and_cools_down():

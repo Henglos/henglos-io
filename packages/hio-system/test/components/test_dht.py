@@ -3,6 +3,7 @@
 # measures, `_Sensor.fails` how many measure() calls time out first.
 
 import asyncio
+import json
 import importlib
 import os
 import struct
@@ -77,12 +78,14 @@ def _number(name: str, value: float) -> Config:
 
 
 def _read(*configs):
-	pipeline = PipelineContext(16)
+	pipeline = PipelineContext()
 	pipeline.merge(_pin("read/data pin"))
 	for config in configs:
 		pipeline.merge(config)
 	context = ActionContext(pipeline, {})
-	output = asyncio.run(read.ReadAction().execute(context))
+	action = read.ReadAction()
+	action.context = context                # as the runtime does
+	output = asyncio.run(action.execute(context))
 	values = {}
 	for config in context.results:
 		data = bytes(config.data)
@@ -121,7 +124,7 @@ def test_a_sensor_that_never_answers_goes_out_fallback(monkeypatch):
 	monkeypatch.setattr(read, "sleep_ms", no_wait)
 	output, values = _read()
 	assert output == FALLBACK
-	assert values[generate_id("error")] == b"no_answer"
+	assert json.loads(values[generate_id("error")])["code"] == "no_answer"
 
 
 def test_asked_again_too_soon_it_gives_back_the_last_reading():

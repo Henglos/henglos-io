@@ -1,6 +1,6 @@
 from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
 
-from .lcd import display, encode, forget, format_text, layout, show, text, wiring
+from .lcd import connect, encode, format_text, layout, lost, show, text
 
 
 # LCD / Print — writes text (or a bound value) on a line of the display.
@@ -33,13 +33,9 @@ class PrintAction(HIOAction):
 
 	async def execute(self, context):
 
-		wired = wiring(context, "print")
-		if wired is None:
-			return FALLBACK
-
-		lcd = display(wired)
+		lcd = connect(context, "print")
 		if lcd is None:
-			return FALLBACK
+			return FALLBACK                 # connect() said why
 
 		decimals = context.get("print/decimals")
 		decimals = _DECIMALS if decimals is None else min(max(int(decimals), 0), 6)
@@ -50,9 +46,9 @@ class PrintAction(HIOAction):
 		try:
 			line = int(text(context.get("print/line"), "1")) - 1
 		except ValueError:
-			return FALLBACK
+			return self.fail("line", "Line must be a number")
 		if not 0 <= line < lcd.rows:
-			return FALLBACK
+			return self.fail("line", "Line %d is off the display — 1 to %d on this one" % (line + 1, lcd.rows))
 
 		column = context.get("print/column")
 		column = 0 if column is None else int(column) - 1
@@ -70,7 +66,6 @@ class PrintAction(HIOAction):
 				lcd.write(encode(data))
 		except OSError:
 			# Stopped answering mid-way: set it up again next time.
-			forget(lcd)
-			return FALLBACK
+			return lost(context, lcd)
 
 		return SUCCESS

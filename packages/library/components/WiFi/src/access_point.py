@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 from .wlan import access_point, clamp, ip, text
 
@@ -35,11 +35,11 @@ class AccessPointAction(HIOAction):
 
 		ssid = text(context.get("access point/ssid"), "")
 		if not ssid:
-			return FALLBACK
+			return self.fail("no_ssid", "No SSID given")
 		password = text(context.get("access point/password"), "")
 		if password and len(password) < 8:
 			context.set("ip", "")
-			return FALLBACK
+			return self.fail("password", "The password must have 8 characters at least — or none, for an open network")
 		channel = int(clamp(context.get("access point/channel") or 1, 1, 13))
 		clients = int(clamp(context.get("access point/max clients") or 4, 1, 10))
 
@@ -59,11 +59,11 @@ class AccessPointAction(HIOAction):
 				ap.config(max_clients=clients)
 			except (ValueError, OSError):
 				pass                    # a port without the setting
-		except (ValueError, OSError):
+		except (ValueError, OSError) as error:
 			ap.active(False)
 			_applied = None
 			context.set("ip", "")
-			return FALLBACK
+			return self.fail("failed", "The Access Point didn't start: %r" % (error,))
 
 		_applied = wanted
 		context.set("ip", ip(ap))

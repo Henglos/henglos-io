@@ -1,6 +1,6 @@
 import json
 
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 
 # Code / Run — runs a short Python script written in the studio, on the board.
@@ -9,7 +9,7 @@ from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
 #   configs    "run/script" (code -> str, the script's source)
 #   output     "result"     (whatever the script returned, if it returned something
 #                           — a list or a dict goes out as its JSON)
-#   output     "error"      (text, why it went out Fallback)
+#   Fallback   "error"      { code: "exception" | "unpublishable", message }
 #
 # The script is the body of a function, as-is — same model as a CODE binding
 # (ScriptEngine.py): `ctx.get(name)` reads configs and what earlier actions
@@ -21,7 +21,6 @@ from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
 # and cached — a looping program runs the same script over and over.
 
 _CACHE_SIZE = 8
-_ERROR_MAX = 60     # "error" travels like any value: keep it within one config
 
 
 class _ReadOnlyContext:
@@ -69,15 +68,13 @@ class RunAction(HIOAction):
 			function = self._compile(source if isinstance(source, str) else bytes(source).decode())
 			value = function(_ReadOnlyContext(context))
 		except Exception as error:
-			context.set("error", repr(error)[:_ERROR_MAX])
-			return FALLBACK
+			return self.fail("exception", repr(error))
 
 		if value is None:
 			return SUCCESS
 
 		if not _publishable(value):
-			context.set("error", "can't publish a %s" % type(value).__name__)
-			return FALLBACK
+			return self.fail("unpublishable", "It returned a %s, which can't be published" % type(value).__name__)
 
 		context.set("result", value)
 		return SUCCESS

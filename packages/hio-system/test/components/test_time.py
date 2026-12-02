@@ -47,13 +47,14 @@ def _text(name: str, value: str) -> Config:
 def _run(action_class, *configs, pipeline=None):
 	# Runs one action; (output, ActionContext). Pass `pipeline` to share the
 	# values between actions, as a program run does.
-	pipeline = pipeline or PipelineContext(16)
+	pipeline = pipeline or PipelineContext()
 	for config in configs:
 		pipeline.merge(config)
 	context = ActionContext(pipeline, {})
 	action = action_class()
 	action.initialize()
 	action.context = context
+	action.context = context                # as the runtime does
 	return asyncio.run(action.execute(context)), context
 
 
@@ -101,7 +102,7 @@ def test_delay_without_unit_is_milliseconds():
 def test_delay_with_bad_configs_is_fallback(configs):
 	output, context = _run(delay.DelayAction, *configs)
 	assert output == FALLBACK
-	assert context.results == []
+	assert [result.config_id for result in context.results] == [generate_id("error")]   # only why
 
 
 # --- Uptime
@@ -115,7 +116,7 @@ def test_uptime_publishes_the_clock():
 # --- Start Timer / Elapsed
 
 def test_elapsed_measures_since_start_timer():
-	pipeline = PipelineContext(16)
+	pipeline = PipelineContext()
 
 	assert _run(start_timer.StartTimerAction, _text("start timer/name", "t"), pipeline=pipeline)[0] == SUCCESS
 	time.sleep(0.05)
@@ -126,7 +127,7 @@ def test_elapsed_measures_since_start_timer():
 
 
 def test_timers_are_independent_by_name():
-	pipeline = PipelineContext(16)
+	pipeline = PipelineContext()
 	_run(start_timer.StartTimerAction, _text("start timer/name", "a"), pipeline=pipeline)
 
 	assert _run(elapsed.ElapsedAction, _text("elapsed/name", "b"), pipeline=pipeline)[0] == FALLBACK
@@ -143,7 +144,7 @@ def _every(pipeline, name="e", interval=50):
 
 
 def test_every_is_due_once_per_interval():
-	pipeline = PipelineContext(16)
+	pipeline = PipelineContext()
 
 	assert _every(pipeline) == every.DUE                # first run
 	assert _every(pipeline) == every.WAIT               # right after
@@ -153,7 +154,7 @@ def test_every_is_due_once_per_interval():
 
 
 def test_every_names_keep_their_own_rhythm():
-	pipeline = PipelineContext(16)
+	pipeline = PipelineContext()
 
 	assert _every(pipeline, "a") == every.DUE
 	assert _every(pipeline, "b") == every.DUE

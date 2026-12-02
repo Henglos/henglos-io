@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 from .ir import publish, wait_code
 
@@ -24,7 +24,9 @@ class ReceiveAction(HIOAction):
 
 		found = await wait_code(context, "receive")
 		# False: a config that makes no sense; None: nothing came in time.
-		if not found:
-			return FALLBACK
+		if found is False:
+			return self.fail("no_pin", "No RX Pin set")
+		if found is None:
+			return self.fail("timeout", "No code came within Timeout")
 		publish(context, found)
 		return SUCCESS

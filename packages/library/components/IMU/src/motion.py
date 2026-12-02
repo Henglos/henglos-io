@@ -30,7 +30,7 @@ class MotionAction(HIOAction):
 
 		found = reading(context, "motion")
 		if found is None:
-			return FALLBACK
+			return FALLBACK                 # reading() said why
 		_, (ax, ay, az), (gx, gy, gz), _ = found
 
 		accel_threshold = clamp(number(context.get("motion/accel threshold"), _ACCEL_THRESHOLD), 0.01, 4.0)

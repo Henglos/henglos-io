@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, sleep_ms, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, sleep_ms, SUCCESS
 
 from .sensor import measure, min_interval, model_of, publish, text
 
@@ -11,7 +11,8 @@ from .sensor import measure, min_interval, model_of, publish, text
 #   ACTION_ID  "dht/read"
 #   configs    "read/data pin" (pin     -> INTEGER), "read/model" (options -> str: dht11 | dht22),
 #              "read/unit" (options -> str: celsius | fahrenheit)
-#   outputs    "temperature", "humidity" (%), "heat_index", "dew_point" (float), "error" (text)
+#   outputs    "temperature", "humidity" (%), "heat_index", "dew_point" (float)
+#   Fallback   "error" no_pin | no_answer
 
 _ATTEMPTS = 2
 
@@ -22,8 +23,7 @@ class ReadAction(HIOAction):
 	async def execute(self, context):
 		pin = context.get("read/data pin")
 		if pin is None:
-			context.set("error", "no_pin")
-			return FALLBACK
+			return self.fail("no_pin", "No Data Pin set")
 		model = model_of(context.get("read/model"))
 		unit = text(context.get("read/unit"), "celsius")
 
@@ -35,9 +35,7 @@ class ReadAction(HIOAction):
 					await sleep_ms(min_interval(model))
 				continue
 			publish(context, celsius, humidity, unit)
-			context.set("error", "")
 			return SUCCESS
 
 		# Nothing answered: the wiring, the pull-up, the model picked, or its power.
-		context.set("error", "no_answer")
-		return FALLBACK
+		return self.fail("no_answer", "The sensor doesn't answer — check the wiring, the pull-up, the Model picked and its power")

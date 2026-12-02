@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, sleep_ms, FALLBACK
+from henglosio.sdk import HIOAction, action, sleep_ms
 
 from .stick import clamp, pressed
 
@@ -24,7 +24,7 @@ class ButtonAction(HIOAction):
 
 		pin = context.get("button/button pin")
 		if pin is None:
-			return FALLBACK
+			return self.fail("no_pin", "No Button Pin set")
 
 		debounce = context.get("button/debounce")
 		debounce = int(clamp(_DEBOUNCE_MS if debounce is None else debounce, 0, 500))

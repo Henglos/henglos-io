@@ -2,7 +2,7 @@ from machine import Pin
 
 from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
 
-from .lcd import display, forget, text, wiring
+from .lcd import connect, lost, text
 
 
 # LCD / Backlight — turns the display's backlight on or off. What's written
@@ -31,22 +31,17 @@ class BacklightAction(HIOAction):
 			# Just a pin: no need to set the display up for it.
 			gpio = context.get("backlight/backlight pin")
 			if gpio is None:
-				return FALLBACK
+				return self.fail("no_pin", "No Backlight Pin set")
 			Pin(gpio, Pin.OUT).value(1 if on else 0)
 			return SUCCESS
 
-		wired = wiring(context, "backlight")
-		if wired is None:
-			return FALLBACK
-
-		lcd = display(wired)
+		lcd = connect(context, "backlight")
 		if lcd is None:
-			return FALLBACK
+			return FALLBACK                 # connect() said why
 
 		try:
 			lcd.backlight(on)
 		except OSError:
-			forget(lcd)
-			return FALLBACK
+			return lost(context, lcd)
 
 		return SUCCESS

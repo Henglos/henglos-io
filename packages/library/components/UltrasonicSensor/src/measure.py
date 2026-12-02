@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 from .sensor import distance, echo_us, is_unit, text
 
@@ -37,12 +37,16 @@ class MeasureAction(HIOAction):
 		timeout = _TIMEOUT_MS if timeout is None else timeout
 		celsius = _TEMPERATURE_C if celsius is None else celsius
 
-		if trigger is None or echo is None or trigger == echo or timeout <= 0 or not is_unit(unit):
-			return FALLBACK
+		if trigger is None or echo is None or trigger == echo:
+			return self.fail("no_pin", "Set the Trigger and Echo pins — two different ones")
+		if timeout <= 0:
+			return self.fail("timeout", "Timeout must be above 0")
+		if not is_unit(unit):
+			return self.fail("unit", "Unknown Unit: %s" % unit)
 
 		duration = echo_us(trigger, echo, timeout)
 		if duration is None:
-			return FALLBACK
+			return self.fail("no_echo", "No echo within Timeout — nothing in range, or check the wiring and its power")
 
 		context.set("distance", distance(duration, unit, celsius))
 		context.set("echo", duration)

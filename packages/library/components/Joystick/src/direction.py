@@ -45,7 +45,7 @@ class DirectionAction(HIOAction):
 
 		position = axes(context, "direction")
 		if position is None:
-			return FALLBACK
+			return FALLBACK                 # axes() said why
 		x, y = position[0], position[1]
 
 		threshold = context.get("direction/threshold")

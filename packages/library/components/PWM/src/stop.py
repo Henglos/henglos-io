@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 from .driver import stop
 
@@ -21,7 +21,7 @@ class StopAction(HIOAction):
 
 		pin = context.get("stop/pin")
 		if pin is None:
-			return FALLBACK
+			return self.fail("no_pin", "No Pin set")
 
 		hold_low = context.get("stop/hold low")
 		stop(pin, True if hold_low is None else bool(hold_low))

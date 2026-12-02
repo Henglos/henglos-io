@@ -93,13 +93,15 @@ def connect(monkeypatch, tmp_path):
 	secret.write_text(json.dumps({"ssid": "Casa ", "password": "segredo"}))   # a space pasted after the name
 
 	def run(around):
-		pipeline = PipelineContext(16)
+		pipeline = PipelineContext()
 		pipeline.merge(Config(generate_id("connect/network"), DataType.STRING, str(secret).encode()))
 		pipeline.merge(Config(generate_id("connect/timeout"), DataType.FLOAT, b"\x00\x00\x7a\x44"))   # 1000 ms
 		context = ActionContext(pipeline, {})
 		radio = module.station()
 		radio.around = around
-		output = asyncio.run(module.ConnectAction().execute(context))
+		action = module.ConnectAction()
+		action.context = context            # as the runtime does
+		output = asyncio.run(action.execute(context))
 		return output, radio, {config.config_id: bytes(config.data) for config in context.results}
 
 	return run
@@ -109,11 +111,11 @@ def test_it_joins_the_network_a_scan_finds_by_its_bssid(connect):
 	output, radio, results = connect([(b"Casa", b"\xaa" * 6, 7, -60, 3, False)])
 	assert output == SUCCESS
 	assert radio.calls == [(b"Casa", "segredo", b"\xaa" * 6)]
-	assert results[generate_id("reason")] == b""
+	assert generate_id("error") not in results
 
 
 def test_a_network_it_doesnt_see_goes_out_no_network(connect):
 	output, radio, results = connect([])
 	assert output == FALLBACK
 	assert radio.calls == [("Casa ", "segredo", None)]
-	assert results[generate_id("reason")] == b"no_network"
+	assert json.loads(results[generate_id("error")])["code"] == "no_network"

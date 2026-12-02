@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, FALLBACK
+from henglosio.sdk import HIOAction, action
 
 from .sound import listen, publish
 
@@ -19,6 +19,6 @@ class DetectAction(HIOAction):
 	async def execute(self, context):
 		found = listen(context, "detect")
 		if found is None:
-			return FALLBACK
+			return self.fail("no_pin", "Neither the analog nor the digital pin is set")
 		publish(context, found)
 		return "loud" if found[2] else "quiet"

@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, FALLBACK
+from henglosio.sdk import HIOAction, action
 
 from .water import measure
 
@@ -19,7 +19,7 @@ class DetectAction(HIOAction):
 	async def execute(self, context):
 		found = measure(context, "detect")
 		if found is None:
-			return FALLBACK
+			return self.fail("no_pin", "No Signal Pin set")
 		value, percent, wet = found
 		context.set("level", percent)
 		context.set("raw", value)

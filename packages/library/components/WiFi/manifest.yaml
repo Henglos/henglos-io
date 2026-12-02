@@ -3,7 +3,7 @@ name: WiFi
 schemaVersion: 1
 
 dependences:
-  platform: ^3.0.0
+  platform: ^3.1.0
   # What it needs of the board — only boards listing it run it.
   capabilities: [wifi]
 
@@ -89,12 +89,6 @@ schema:
         - name: mac
           type: any
           description: The board's MAC address, as text — aa:bb:cc:dd:ee:ff.
-        - name: reason
-          type: any
-          description: >
-            Why it went Fallback, as text — wrong_password, no_network, failed,
-            timeout, or no_credential (the network's credential isn't on the
-            board: run the workflow again); empty once connected.
 
     - displayName: Disconnect
       description: Leaves the network, stops the board's Access Point, or both — the radio goes quiet for what's stopped.

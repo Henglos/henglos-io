@@ -13,7 +13,7 @@ from .fs import FsError, checked, fail, real, stat
 # Wire ids:
 #   ACTION_ID  "filesystem/list"
 #   configs    "list/folder" (string -> str)
-#   outputs    "entries" (list of { name, size, folder }), "count" (int), "error" (text)
+#   outputs    "entries" (list of { name, size, folder }), "count" (int)
 
 _MAX_LIST_BYTES = 400
 
@@ -48,5 +48,4 @@ class ListAction(HIOAction):
 
 		context.set("entries", entries)
 		context.set("count", len(names))
-		context.set("error", "")
 		return SUCCESS

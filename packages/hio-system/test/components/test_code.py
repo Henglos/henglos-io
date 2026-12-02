@@ -21,11 +21,12 @@ _spec.loader.exec_module(run)
 
 
 def _run(script: str):
-	pipeline = PipelineContext(16)
+	pipeline = PipelineContext()
 	pipeline.merge(Config(generate_id("run/script"), DataType.STRING, script.encode()))
 	context = ActionContext(pipeline, {})
 	action = run.RunAction()
 	action.initialize()
+	action.context = context                # as the runtime does
 	output = asyncio.run(action.execute(context))
 	return output, {config.config_id: config for config in context.results}
 
@@ -47,7 +48,8 @@ def test_a_list_of_objects_goes_out_as_its_json():
 def test_what_json_cant_hold_goes_out_fallback():
 	output, results = _run('return {"raw": bytes(2)}')
 	assert output == FALLBACK
-	assert bytes(results[generate_id("error")].data).startswith(b"can't publish")
+	error = json.loads(bytes(results[generate_id("error")].data))
+	assert error["code"] == "unpublishable" and "can't be published" in error["message"]
 
 
 def test_a_number_still_goes_out_as_itself():

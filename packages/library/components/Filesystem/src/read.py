@@ -10,7 +10,7 @@ from .fs import CONTENT_BYTES, FsError, as_text, checked, fail, real, stat
 # Wire ids:
 #   ACTION_ID  "filesystem/read"
 #   configs    "read/file" (string -> str), "read/offset", "read/length" (integer)
-#   outputs    "content", "error" (text), "size", "read" (int), "end" (bool)
+#   outputs    "content", "size", "read" (int), "end" (bool)
 
 
 @action("filesystem/read")
@@ -47,5 +47,4 @@ class ReadAction(HIOAction):
 		context.set("size", size)
 		context.set("read", len(data))
 		context.set("end", offset + len(data) >= size)
-		context.set("error", "")
 		return SUCCESS

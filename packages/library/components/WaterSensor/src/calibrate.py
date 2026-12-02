@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 from .water import calibrate, raw, text
 
@@ -21,10 +21,10 @@ class CalibrateAction(HIOAction):
 	async def execute(self, context):
 		signal = context.get("calibrate/signal pin")
 		if signal is None:
-			return FALLBACK
+			return self.fail("no_pin", "No Signal Pin set")
 		point = text(context.get("calibrate/point"), "dry")
 		if point not in ("dry", "wet"):
-			return FALLBACK
+			return self.fail("point", "Point must be dry or wet, not %s" % point)
 		samples = context.get("calibrate/samples")
 		value = raw(signal, context.get("calibrate/power pin"), 16 if samples is None else samples)
 		measured = calibrate(signal, point, value)

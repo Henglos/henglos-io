@@ -3,7 +3,7 @@ name: DHT
 schemaVersion: 1
 
 dependences:
-  platform: ^3.0.0
+  platform: ^3.1.0
 
 schema:
 
@@ -69,9 +69,6 @@ schema:
           name: dew_point
           type: float
           description: The temperature the air would fog (and surfaces sweat) at, in Unit.
-        - name: error
-          type: string
-          description: Why it's Fallback — no_pin, no_answer (the wiring, the pull-up, the Model picked or its power); empty otherwise.
 
   # What starts a branch of the flow on its own — no input, only Out.
   triggers:

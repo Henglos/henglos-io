@@ -142,7 +142,7 @@ schema:
 
 		"src/read.py": `from machine import Pin
 
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 
 # ${displayName} / Read — reads the pin and publishes whether it's high.
@@ -158,8 +158,9 @@ class ReadAction(HIOAction):
 
 		pin = context.get("read/pin")
 		if pin is None:
-			# Goes out the node's Fallback.
-			return FALLBACK
+			# Goes out the node's Fallback, saying why: "error" { code, message }
+			# — every Fallback has one (the runtime's own, when it isn't given).
+			return self.fail("no_pin", "No Pin set")
 
 		context.set("value", Pin(int(pin), Pin.IN).value() != 0)
 		return SUCCESS

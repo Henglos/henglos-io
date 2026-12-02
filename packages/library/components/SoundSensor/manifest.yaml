@@ -3,7 +3,7 @@ name: Sound Sensor
 schemaVersion: 1
 
 dependences:
-  platform: ^3.0.0
+  platform: ^3.1.0
 
 schema:
 
@@ -95,9 +95,6 @@ schema:
           name: loud
           type: bool
           description: Whether level reached Threshold, or DO is on.
-        - name: error
-          type: string
-          description: no_pin when neither pin is set; empty otherwise.
 
     - displayName: Detect
       icon: ear

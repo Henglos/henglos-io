@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 from .driver import pwm_on
 
@@ -40,8 +40,12 @@ class ToAngleAction(HIOAction):
 		low = _MIN_PULSE if low is None else low
 		high = _MAX_PULSE if high is None else high
 
-		if pin is None or angle is None or not 0 < low < high:
-			return FALLBACK
+		if pin is None:
+			return self.fail("no_pin", "No Signal Pin set")
+		if angle is None:
+			return self.fail("no_value", "Angle is empty")
+		if not 0 < low < high:
+			return self.fail("pulse", "Min Pulse (%s) must be above 0 and under Max Pulse (%s)" % (low, high))
 
 		angle = min(max(angle, 0), 180)
 		pulse_us = low + (high - low) * angle / 180

@@ -29,7 +29,7 @@ class ReadAction(HIOAction):
 
 		position = axes(context, "read")
 		if position is None:
-			return FALLBACK
+			return FALLBACK                 # axes() said why
 		x, y, raw_x, raw_y = position
 
 		context.set("x", x)

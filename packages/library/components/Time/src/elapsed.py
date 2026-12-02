@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, ticks_ms, ticks_diff, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, ticks_ms, ticks_diff, SUCCESS
 
 
 # Time / Elapsed — how long since Start Timer started the timer Name.
@@ -16,11 +16,11 @@ class ElapsedAction(HIOAction):
 
 		name = context.get("elapsed/name")
 		if not name:
-			return FALLBACK
+			return self.fail("no_name", "No timer Name given")
 
 		started = context.get("timer/" + str(name))
 		if started is None:
-			return FALLBACK
+			return self.fail("no_timer", "No timer called %s — Start Timer it first" % name)
 
 		context.set("elapsed", ticks_diff(ticks_ms(), started))
 		return SUCCESS

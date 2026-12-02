@@ -3,7 +3,7 @@ name: Filesystem
 schemaVersion: 1
 
 dependences:
-  platform: ^3.0.0
+  platform: ^3.1.0
 
 schema:
 
@@ -66,10 +66,6 @@ schema:
         - name: end
           type: bool
           description: Whether this slice reached the end of the file.
-        - &error
-          name: error
-          type: string
-          description: "Why it's Fallback — no_file, is_folder, denied, no_path, failed: …; empty otherwise."
 
     - displayName: Write
       description: >
@@ -105,7 +101,6 @@ schema:
         - name: size
           type: integer
           description: The file's size after writing, in bytes.
-        - *error
 
     - displayName: Copy
       description: >
@@ -134,7 +129,6 @@ schema:
         - name: size
           type: integer
           description: The copy's size, in bytes.
-        - *error
 
     - displayName: Move
       description: >
@@ -161,7 +155,6 @@ schema:
         - name: file
           type: string
           description: The new path.
-        - *error
 
     - displayName: Delete
       description: >
@@ -183,8 +176,6 @@ schema:
           type: boolean
           label: With contents
           default: false
-      outputSchema:
-        - *error
 
     - displayName: Info
       description: Branches on whether a path is there — Exists or Missing — with whether it's a folder and its size.
@@ -230,6 +221,3 @@ schema:
         - name: count
           type: integer
           description: How many entries the folder has — more than `entries` when they don't all fit.
-        - name: error
-          type: string
-          description: "Why it's Fallback — no_folder, denied, failed: …; empty otherwise."

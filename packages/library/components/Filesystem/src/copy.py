@@ -10,7 +10,7 @@ from .fs import CHUNK, FsError, checked, fail, folders, real, stat
 # Wire ids:
 #   ACTION_ID  "filesystem/copy"
 #   configs    "copy/from", "copy/to" (string -> str)
-#   outputs    "file", "error" (text — `file` is the copy's path), "size" (int)
+#   outputs    "file" (the copy's path), "size" (int)
 
 
 @action("filesystem/copy")
@@ -45,5 +45,4 @@ class CopyAction(HIOAction):
 
 		context.set("file", target)
 		context.set("size", found[1])
-		context.set("error", "")
 		return SUCCESS

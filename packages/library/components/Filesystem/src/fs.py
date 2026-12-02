@@ -1,6 +1,6 @@
 import os
 
-from henglosio.sdk import FALLBACK
+from henglosio.sdk import fail as fall_back
 
 
 # What the Filesystem actions share — paths checked against what the board
@@ -23,8 +23,21 @@ BASE = ""
 
 
 class FsError(Exception):
-	# A path the action can't use — its message is the action's `error`.
+	# A path the action can't use — its message is the code of the action's `error`.
 	pass
+
+
+# Each code's message — the action's Fallback "error" (see fail()).
+_MESSAGES = {
+	"no_path": "No path given",
+	"denied": "That path is off limits (outside the board's files, or one the board relies on)",
+	"no_file": "There's no file there",
+	"no_folder": "There's no folder there",
+	"is_folder": "That's a folder, not a file",
+	"same_file": "It's the file itself",
+	"exists": "Something is already there",
+	"not_empty": "The folder isn't empty — turn Recursive on to remove what's in it",
+}
 
 
 def text(value, default: str = "") -> str:
@@ -93,8 +106,10 @@ def as_text(data: bytes) -> str:
 
 
 def fail(context, error: str, **outputs) -> str:
-	# The action's Fallback: its outputs set empty, `error` saying why.
+	# The action's Fallback: its outputs set empty, "error" saying why —
+	# `error` a code above, or "failed: <what the board said>".
 	for name, value in outputs.items():
 		context.set(name, value)
-	context.set("error", error)
-	return FALLBACK
+	if error.startswith("failed: "):
+		return fall_back(context, "failed", "The filesystem refused: " + error[8:])
+	return fall_back(context, error, _MESSAGES.get(error, error))

@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, FALLBACK
+from henglosio.sdk import HIOAction, action
 
 from .ir import number, publish, text, wait_code
 
@@ -24,12 +24,14 @@ class MatchAction(HIOAction):
 		protocol = text(context.get("match/protocol"), "any")
 		address = number(context.get("match/address"), -1)
 		command = number(context.get("match/command"), None)
-		if command is None or address is None:
-			return FALLBACK
+		if command is None:
+			return self.fail("command", "Command must be a number — 0x45 or 69")
+		if address is None:
+			return self.fail("address", "Address must be a number — 0x00 or 0 (empty: any)")
 
 		found = await wait_code(context, "match")
 		if found is False:
-			return FALLBACK
+			return self.fail("no_pin", "No RX Pin set")
 		if found is None:
 			return "timeout"
 		publish(context, found)

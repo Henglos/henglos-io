@@ -69,11 +69,12 @@ def _text(name: str, value: str) -> Config:
 
 
 def _run(action, prefix: str, *configs):
-	pipeline = PipelineContext(16)
+	pipeline = PipelineContext()
 	pipeline.merge(_pin(prefix + "/signal pin", _SIGNAL))
 	for config in configs:
 		pipeline.merge(config)
 	context = ActionContext(pipeline, {})
+	action.context = context                # as the runtime does
 	output = asyncio.run(action.execute(context))
 	return output, {config.config_id: config for config in context.results}
 
@@ -127,8 +128,10 @@ def test_calibration_outlives_the_session_that_took_it():
 
 
 def test_no_signal_pin_goes_out_fallback():
-	context = ActionContext(PipelineContext(4), {})
-	assert asyncio.run(read.ReadAction().execute(context)) == FALLBACK
+	context = ActionContext(PipelineContext(), {})
+	action = read.ReadAction()
+	action.context = context
+	assert asyncio.run(action.execute(context)) == FALLBACK
 
 
 def test_the_trigger_fires_on_getting_wet_once():

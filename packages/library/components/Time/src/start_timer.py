@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, ticks_ms, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, ticks_ms, SUCCESS
 
 
 # Time / Start Timer — starts (or restarts) the timer Name; Elapsed reads it.
@@ -17,7 +17,7 @@ class StartTimerAction(HIOAction):
 
 		name = context.get("start timer/name")
 		if not name:
-			return FALLBACK
+			return self.fail("no_name", "No timer Name given")
 
 		context.set("timer/" + str(name), ticks_ms())
 		return SUCCESS

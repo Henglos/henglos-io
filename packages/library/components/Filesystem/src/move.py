@@ -12,7 +12,7 @@ from .fs import FsError, checked, fail, folders, real, stat
 # Wire ids:
 #   ACTION_ID  "filesystem/move"
 #   configs    "move/from", "move/to" (string -> str)
-#   outputs    "file", "error" (text — `file` is the new path)
+#   outputs    "file" (the new path)
 
 
 @action("filesystem/move")
@@ -38,5 +38,4 @@ class MoveAction(HIOAction):
 			return fail(context, "failed: " + str(error), file="")
 
 		context.set("file", target)
-		context.set("error", "")
 		return SUCCESS

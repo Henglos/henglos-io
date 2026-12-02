@@ -1,7 +1,7 @@
 import json
 import time
 
-from henglosio.sdk import HIOAction, action, sleep_ms, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, sleep_ms, SUCCESS, fail
 
 from .wlan import clamp, current_ssid, failure, ip, mac, rssi, set_hostname, station, text
 
@@ -18,7 +18,8 @@ from .wlan import clamp, current_ssid, failure, ip, mac, rssi, set_hostname, sta
 #   ACTION_ID  "wifi/connect"
 #   configs    "connect/network" (credential -> str: its file's path),
 #              "connect/timeout" (integer, ms), "connect/hostname" (string -> str)
-#   outputs    "ip", "ssid", "mac", "reason" (text), "rssi" (int, dBm)
+#   outputs    "ip", "ssid", "mac" (text), "rssi" (int, dBm)
+#   Fallback   "error" wrong_password | no_network | failed | timeout | no_credential
 #   goes out   Success (Out) once connected, Fallback otherwise
 
 _TIMEOUT_MS = 10000
@@ -77,12 +78,20 @@ def _join(wlan, ssid: str, password: str) -> None:
 	wlan.connect(ssid, key)
 
 
-def _publish(context, wlan, reason: str) -> None:
+# Each reason's message — the Fallback's "error".
+_MESSAGES = {
+	"wrong_password": "The network refused the password",
+	"no_network": "The network isn't in range (or its name is wrong)",
+	"failed": "Joining the network failed",
+	"timeout": "Not connected within Timeout",
+}
+
+
+def _publish(context, wlan) -> None:
 	context.set("ip", ip(wlan) if wlan.isconnected() else "")
 	context.set("ssid", current_ssid(wlan))
 	context.set("rssi", rssi(wlan))
 	context.set("mac", mac(wlan))
-	context.set("reason", reason)
 
 
 @action("wifi/connect")
@@ -94,15 +103,14 @@ class ConnectAction(HIOAction):
 		if network is None:
 			# The credential's file isn't on the board (or isn't readable) — a
 			# session of another workflow may have removed it: run this one again.
-			context.set("reason", "no_credential")
-			return FALLBACK
+			return self.fail("no_credential", "The network's credential isn't on the board — run the workflow again to send it")
 		ssid, password = network
 		timeout = int(clamp(context.get("connect/timeout") or _TIMEOUT_MS, 1000, 60000))
 		hostname = text(context.get("connect/hostname"), "")
 
 		wlan = station()
 		if wlan.isconnected() and current_ssid(wlan) == ssid:
-			_publish(context, wlan, "")
+			_publish(context, wlan)
 			return SUCCESS
 		# Also stops the radio retrying a last attempt on its own — it refuses
 		# to scan while it does.
@@ -134,10 +142,10 @@ class ConnectAction(HIOAction):
 			await sleep_ms(_POLL_MS)
 
 		if wlan.isconnected():
-			_publish(context, wlan, "")
+			_publish(context, wlan)
 			return SUCCESS
 
 		# The radio keeps retrying on its own otherwise.
 		wlan.disconnect()
-		_publish(context, wlan, reason)
-		return FALLBACK
+		_publish(context, wlan)
+		return fail(context, reason, _MESSAGES.get(reason, reason) + " (" + ssid + ")")

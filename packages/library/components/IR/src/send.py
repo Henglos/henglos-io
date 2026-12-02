@@ -1,6 +1,6 @@
 import time
 
-from henglosio.sdk import HIOAction, action, sleep_ms, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, sleep_ms, SUCCESS
 
 from .ir import CARRIER_HZ, clamp, frames, number, text, transmitter
 from .protocols import PROTOCOLS
@@ -27,10 +27,14 @@ class SendAction(HIOAction):
 		protocol = text(context.get("send/protocol"), "nec")
 		address = number(context.get("send/address"), 0)
 		command = number(context.get("send/command"), None)
-		if pin is None or protocol not in PROTOCOLS or address is None or command is None:
-			return FALLBACK
-		if not 0 <= address <= 0xFFFF or not 0 <= command <= 0xFF:
-			return FALLBACK
+		if pin is None:
+			return self.fail("no_pin", "No TX Pin set")
+		if protocol not in PROTOCOLS:
+			return self.fail("protocol", "Unknown Protocol: " + protocol)
+		if command is None or not 0 <= command <= 0xFF:
+			return self.fail("command", "Command must be a number from 0x00 to 0xFF")
+		if address is None or not 0 <= address <= 0xFFFF:
+			return self.fail("address", "Address must be a number from 0x0000 to 0xFFFF")
 
 		repeats = int(clamp(context.get("send/repeats") or 0, 0, 50))
 		carrier = int(clamp(context.get("send/carrier") or CARRIER_HZ / 1000, 30, 60) * 1000)

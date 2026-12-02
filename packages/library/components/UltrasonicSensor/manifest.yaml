@@ -3,7 +3,7 @@ name: Ultrasonic Sensor
 schemaVersion: 1
 
 dependences:
-  platform: ^3.0.0
+  platform: ^3.1.0
 
 schema:
 

@@ -41,7 +41,7 @@ class TiltAction(HIOAction):
 
 		found = reading(context, "tilt")
 		if found is None:
-			return FALLBACK
+			return FALLBACK                 # reading() said why
 		_, accel, _, _ = found
 
 		threshold = clamp(number(context.get("tilt/threshold"), _THRESHOLD), 1.0, 90.0)

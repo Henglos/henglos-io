@@ -1,5 +1,7 @@
 from machine import ADC, Pin
 
+from henglosio.sdk import fail
+
 
 # What the Joystick actions share — a 2-axis analog stick with a push button
 # (KY-023 and the like: VRx, VRy, SW). Each axis is a potentiometer read by
@@ -163,6 +165,7 @@ def axes(context, action: str):
 	x_pin = context.get(action + "/x pin")
 	y_pin = context.get(action + "/y pin")
 	if x_pin is None or y_pin is None or x_pin == y_pin:
+		fail(context, "no_pin", "Set the X and Y pins — two different ones")
 		return None
 	dead_zone, invert_x, invert_y, samples = options(context, action)
 

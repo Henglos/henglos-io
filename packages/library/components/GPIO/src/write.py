@@ -1,6 +1,6 @@
 from machine import Pin
 
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 
 # GPIO Write — sets the pin as output and drives it HIGH or LOW.
@@ -19,8 +19,10 @@ class WriteAction(HIOAction):
 		pin = context.get("write/pin")
 		value = context.get("write/value")
 
-		if pin is None or value is None:
-			return FALLBACK
+		if pin is None:
+			return self.fail("no_pin", "No Pin set")
+		if value is None:
+			return self.fail("no_value", "Value is empty")
 
 		# One instance serves every "GPIO Write" node, each with its own pin —
 		# so the Pin is built per run instead of kept from initialize().

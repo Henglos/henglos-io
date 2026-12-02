@@ -3,7 +3,7 @@ name: Code
 schemaVersion: 1
 
 dependences:
-  platform: ^3.0.0
+  platform: ^3.1.0
 
 schema:
 
@@ -44,6 +44,3 @@ schema:
           description: >
             What the script returned — a number, bool, text, bytes, or a list
             / object (its fields read as result.<field>, its items by index).
-        - name: error
-          type: any
-          description: Why it went out Fallback (the exception, as text).

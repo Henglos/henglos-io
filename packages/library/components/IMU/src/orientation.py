@@ -33,7 +33,7 @@ class OrientationAction(HIOAction):
 
 		found = reading(context, "orientation")
 		if found is None:
-			return FALLBACK
+			return FALLBACK                 # reading() said why
 		sensor, accel, gyro, _ = found
 
 		weight = clamp(number(context.get("orientation/gyro weight"), _GYRO_WEIGHT), 0.0, 99.9) / 100

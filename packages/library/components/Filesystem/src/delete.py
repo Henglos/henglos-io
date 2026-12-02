@@ -12,7 +12,7 @@ from .fs import FsError, checked, fail, real, stat
 # Wire ids:
 #   ACTION_ID  "filesystem/delete"
 #   configs    "delete/path" (string -> str), "delete/recursive" (toggle -> BOOL)
-#   outputs    "error" (text)
+#   outputs    none ("error" on Fallback)
 
 
 def _remove_tree(path: str) -> None:
@@ -51,5 +51,4 @@ class DeleteAction(HIOAction):
 		except OSError as error:
 			return fail(context, "failed: " + str(error))
 
-		context.set("error", "")
 		return SUCCESS

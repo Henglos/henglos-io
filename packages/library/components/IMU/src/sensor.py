@@ -2,6 +2,8 @@ import math
 
 from machine import Pin, SoftI2C
 
+from henglosio.sdk import fail
+
 from . import mpu
 
 
@@ -90,14 +92,17 @@ def _find(i2c, address, model: str):
 
 def sensor(context, action: str):
 	# The action's sensor, set up and with its ranges — None when a pin is
-	# missing or nothing answers (wrong pins or address, unpowered).
+	# missing or nothing answers (wrong pins or address, unpowered), with the
+	# action's Fallback "error" published.
 	sda = context.get(action + "/sda pin")
 	scl = context.get(action + "/scl pin")
 	if sda is None or scl is None or sda == scl:
+		fail(context, "wiring", "Set SDA and SCL — two different pins")
 		return None
 	model = text(context.get(action + "/model"), "auto")
 	address = text(context.get(action + "/address"), "auto")
 	if model != "auto" and model not in MODELS:
+		fail(context, "model", "Unknown Model: " + model)
 		return None
 	address = None if address == "auto" else int(address, 16)
 
@@ -107,6 +112,8 @@ def sensor(context, action: str):
 		i2c = _bus(sda, scl)
 		chip = _find(i2c, address, model)
 		if chip is None:
+			at = "auto" if address is None else "0x%02X" % address
+			fail(context, "no_sensor", "No sensor answers (address %s, SDA %s / SCL %s) — check the wiring, the Model and its power" % (at, sda, scl))
 			return None
 		driver, at, resolved = chip
 		# Every action on that chip shares one — and Calibrate's offsets with
@@ -122,6 +129,7 @@ def sensor(context, action: str):
 			try:
 				found = Sensor(i2c, driver, at, resolved)
 			except OSError:
+				fail(context, "no_sensor", "The sensor stopped answering — check its wiring and power")
 				return None
 		_sensors[key] = found
 
@@ -131,6 +139,7 @@ def sensor(context, action: str):
 		found.ranges(accel, gyro)
 	except OSError:
 		forget(found)
+		fail(context, "no_sensor", "The sensor stopped answering — check its wiring and power")
 		return None
 	return found
 
@@ -152,7 +161,8 @@ def forget(found: Sensor) -> None:
 
 
 def reading(context, action: str):
-	# (sensor, accel, gyro, temperature) — None when there's no sensor or it stopped answering.
+	# (sensor, accel, gyro, temperature) — None when there's no sensor or it
+	# stopped answering, "error" published (see sensor()).
 	found = sensor(context, action)
 	if found is None:
 		return None
@@ -160,6 +170,7 @@ def reading(context, action: str):
 		accel, gyro, temp = found.read()
 	except OSError:
 		forget(found)
+		fail(context, "no_sensor", "The sensor stopped answering — check its wiring and power")
 		return None
 	return found, accel, gyro, temp
 

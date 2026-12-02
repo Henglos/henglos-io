@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 from .driver import clamp, frequency, set_duty, text
 
@@ -24,8 +24,10 @@ class WriteAction(HIOAction):
 
 		pin = context.get("write/pin")
 		duty = context.get("write/duty")
-		if pin is None or duty is None:
-			return FALLBACK
+		if pin is None:
+			return self.fail("no_pin", "No Pin set")
+		if duty is None:
+			return self.fail("no_value", "Duty is empty")
 
 		hz = frequency(context.get("write/frequency"))
 		duty = clamp(duty, 0, 100)

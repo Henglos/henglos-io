@@ -23,7 +23,7 @@ class ReadAction(HIOAction):
 
 		found = reading(context, "read")
 		if found is None:
-			return FALLBACK
+			return FALLBACK                 # reading() said why
 		sensor, (ax, ay, az), (gx, gy, gz), temp = found
 
 		context.set("ax", ax)

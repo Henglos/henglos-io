@@ -1,6 +1,6 @@
 from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
 
-from .lcd import display, forget, text, wiring
+from .lcd import connect, lost, text
 
 
 # LCD / Clear — blanks the whole display, or one line of it. "Whole display"
@@ -18,13 +18,9 @@ class ClearAction(HIOAction):
 
 	async def execute(self, context):
 
-		wired = wiring(context, "clear")
-		if wired is None:
-			return FALLBACK
-
-		lcd = display(wired)
+		lcd = connect(context, "clear")
 		if lcd is None:
-			return FALLBACK
+			return FALLBACK                 # connect() said why
 
 		line = text(context.get("clear/line"), "all")
 
@@ -37,11 +33,12 @@ class ClearAction(HIOAction):
 
 			row = int(line) - 1
 			if not 0 <= row < lcd.rows:
-				return FALLBACK
+				return self.fail("line", "Line %d is off the display — 1 to %d on this one" % (row + 1, lcd.rows))
 			lcd.move(0, row)
 			lcd.write(b" " * lcd.columns)
-		except (OSError, ValueError):
-			forget(lcd)
-			return FALLBACK
+		except ValueError:
+			return self.fail("line", "Line must be all or a number, not %s" % line)
+		except OSError:
+			return lost(context, lcd)
 
 		return SUCCESS

@@ -44,13 +44,14 @@ def _bool(name: str, value: bool) -> Config:
 
 def _run(action_class, *configs):
 	# Runs one action on its own; (output, ActionContext).
-	pipeline = PipelineContext(16)
+	pipeline = PipelineContext()
 	for config in configs:
 		pipeline.merge(config)
 	context = ActionContext(pipeline, {})
 	action = action_class()
 	action.initialize()
 	action.context = context
+	action.context = context                # as the runtime does
 	return asyncio.run(action.execute(context)), context
 
 
@@ -89,7 +90,7 @@ def test_write_without_pin_is_fallback():
 
 	assert output == FALLBACK
 	assert Pin.levels == {}
-	assert context.results == []
+	assert [result.config_id for result in context.results] == [generate_id("error")]   # only why
 
 
 def test_write_without_value_is_fallback():
@@ -105,10 +106,11 @@ def test_one_instance_serves_different_pins():
 	action.initialize()
 
 	for pin, value in ((2, True), (5, False)):
-		pipeline = PipelineContext(16)
+		pipeline = PipelineContext()
 		pipeline.merge(_pin("write/pin", pin))
 		pipeline.merge(_bool("write/value", value))
 		context = ActionContext(pipeline, {})
+		action.context = context
 		action.context = context
 		asyncio.run(action.execute(context))
 
@@ -132,7 +134,7 @@ def test_read_without_pin_is_fallback():
 	output, context = _run(read.ReadAction)
 
 	assert output == FALLBACK
-	assert context.results == []
+	assert [result.config_id for result in context.results] == [generate_id("error")]   # only why
 
 
 # --- end to end: the host runs both over the wire

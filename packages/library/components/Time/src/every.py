@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, ticks_ms, ticks_diff, FALLBACK
+from henglosio.sdk import HIOAction, action, ticks_ms, ticks_diff
 
 
 # Time / Every — paces a loop without blocking it: goes out "Due" once every
@@ -31,8 +31,12 @@ class EveryAction(HIOAction):
 		name = context.get("every/name")
 		scale = _UNITS.get(str(unit) if unit is not None else "ms")
 
-		if interval is None or scale is None or interval <= 0 or not name:
-			return FALLBACK
+		if interval is None or interval <= 0:
+			return self.fail("interval", "Interval must be above 0")
+		if scale is None:
+			return self.fail("unit", "Unknown Unit: %s" % unit)
+		if not name:
+			return self.fail("no_name", "No Name given")
 
 		key = "every/" + str(name)
 		now = ticks_ms()

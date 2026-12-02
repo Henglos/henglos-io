@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, sleep_ms, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, sleep_ms, SUCCESS
 
 from .driver import clamp, frequency, last_duty, set_duty, text
 
@@ -31,8 +31,12 @@ class FadeAction(HIOAction):
 		pin = context.get("fade/pin")
 		target = context.get("fade/to")
 		duration = context.get("fade/duration")
-		if pin is None or target is None or duration is None or duration < 0:
-			return FALLBACK
+		if pin is None:
+			return self.fail("no_pin", "No Pin set")
+		if target is None:
+			return self.fail("no_value", "To is empty")
+		if duration is None or duration < 0:
+			return self.fail("duration", "Duration must be 0 or more")
 
 		start = context.get("fade/from")
 		start = last_duty(pin) if start is None else clamp(start, 0, 100)

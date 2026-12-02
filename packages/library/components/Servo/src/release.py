@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 from .driver import release
 
@@ -20,7 +20,7 @@ class ReleaseAction(HIOAction):
 
 		pin = context.get("release/signal pin")
 		if pin is None:
-			return FALLBACK
+			return self.fail("no_pin", "No Signal Pin set")
 
 		release(pin)
 		return SUCCESS

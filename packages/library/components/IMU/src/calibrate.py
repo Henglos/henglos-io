@@ -29,7 +29,7 @@ class CalibrateAction(HIOAction):
 
 		found = sensor(context, "calibrate")
 		if found is None:
-			return FALLBACK
+			return FALLBACK                 # sensor() said why
 
 		samples = int(clamp(number(context.get("calibrate/samples"), _SAMPLES), 10, 500))
 		level = context.get("calibrate/level")
@@ -50,13 +50,13 @@ class CalibrateAction(HIOAction):
 		except OSError:
 			found.accel_offset, found.gyro_offset = old
 			forget(found)
-			return FALLBACK
+			return self.fail("no_sensor", "The sensor stopped answering — check its wiring and power")
 
 		gyro_offset = tuple(sum(g[i] for g in gyros) / samples for i in range(3))
 		moved = any(abs(g[i] - gyro_offset[i]) > _MOVED_DPS for g in gyros for i in range(3))
 		if moved:
 			found.accel_offset, found.gyro_offset = old
-			return FALLBACK
+			return self.fail("moved", "It moved while calibrating — keep it still and run it again")
 
 		accel_offset = (0.0, 0.0, 0.0)
 		if level:

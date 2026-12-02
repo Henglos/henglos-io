@@ -1,6 +1,8 @@
 from machine import Pin, SoftI2C
 import time
 
+from henglosio.sdk import fail
+
 
 # The driving every action shares — an HD44780 character LCD (16x2, 20x4),
 # in 4-bit mode, over one of two connections:
@@ -259,6 +261,32 @@ def wiring(context, action: str):
 		return "parallel", pins, size
 
 	return None
+
+
+def connect(context, action: str) -> "Lcd | None":
+	# The LCD `action`'s wiring configs point at — or None, with its
+	# Fallback's "error" published: the wiring makes no sense, or nothing
+	# answers there. The action returns FALLBACK on None.
+	wired = wiring(context, action)
+	if wired is None:
+		if text(context.get(action + "/connection"), "i2c") == "parallel":
+			fail(context, "wiring", "Set RS, E and D4-D7 — six different pins — and a Size")
+		else:
+			fail(context, "wiring", "Set SDA and SCL (two different pins), the Address in hex (0x27) and a Size")
+		return None
+	lcd = display(wired)
+	if lcd is None:
+		connection, pins, _ = wired
+		where = "0x%02X on SDA %s / SCL %s" % (pins[2], pins[0], pins[1]) if connection == "i2c" else "its pins"
+		fail(context, "no_display", "No display answers at %s — check the wiring, the Address and its power" % where)
+	return lcd
+
+
+def lost(context, lcd: Lcd) -> str:
+	# The display stopped answering mid-way: it's set up again by the next
+	# action. Returns FALLBACK, "error" published.
+	forget(lcd)
+	return fail(context, "no_display", "The display stopped answering — check its wiring and power")
 
 
 def parse_address(value: str) -> "int | None":

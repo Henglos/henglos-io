@@ -1,4 +1,4 @@
-from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
+from henglosio.sdk import HIOAction, action, SUCCESS
 
 from .sound import listen, publish
 
@@ -12,7 +12,8 @@ from .sound import listen, publish
 #   configs    "read/analog pin", "read/digital pin" (pin -> INTEGER — one of them at least),
 #              "read/threshold", "read/window", "read/full scale" (float),
 #              "read/active" (options -> str: high | low)
-#   outputs    "level" (float, %), "peak" (int), "detected", "loud" (bool), "error" (text)
+#   outputs    "level" (float, %), "peak" (int), "detected", "loud" (bool)
+#   Fallback   "error" no_pin
 
 
 @action("sound sensor/read")
@@ -21,8 +22,6 @@ class ReadAction(HIOAction):
 	async def execute(self, context):
 		found = listen(context, "read")
 		if found is None:
-			context.set("error", "no_pin")
-			return FALLBACK
+			return self.fail("no_pin", "Neither the analog nor the digital pin is set")
 		publish(context, found)
-		context.set("error", "")
 		return SUCCESS
