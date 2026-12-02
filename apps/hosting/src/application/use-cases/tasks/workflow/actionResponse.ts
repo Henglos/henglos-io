@@ -1,6 +1,6 @@
 import type { Socket } from "socket.io";
 import { OutputId, parseFrame, parseResponse, FrameType, type ParsedResponse } from "@henglosio/shared";
-import { computeWireOutputId, generateId, getActionOutputs, isJsonShape, isStringShape, shapeLabel, type IActionRuntime } from "@henglosio/workflow";
+import { computeWireOutputId, generateId, getActionOutputs, getActionOutputSchema, isJsonShape, isStringShape, shapeLabel, type IActionRuntime } from "@henglosio/workflow";
 
 // What the ▶ run and the debugger share: waiting for the board's answer
 // through the driver's execute session, and reading what an action did.
@@ -28,7 +28,28 @@ export type RunValue = {
 	/** A list or an object (a JSON-shaped output) comes decoded. */
 	value: number | boolean | string | number[] | unknown[] | Record<string, unknown>;
 	bytes: number[];
+	/**
+	 * Too big for the board's answer: its size in bytes. The board still has it
+	 * (the next action reads it); `value` only says so, and nothing writes it back.
+	 */
+	omitted?: number;
 };
+
+// The RESPONSE entry listing the values left out of it, CONFIG_ID(16) +
+// size(32) each — PacketCodec.build_response (hio-system).
+const OMITTED_ID = generateId("response/omitted");
+
+/** The values `entry` (OMITTED_ID's) says were left out: their size, by CONFIG_ID. */
+function readOmitted(entry: Uint8Array | undefined): Map<number, number> {
+	const omitted = new Map<number, number>();
+	if (!entry) return omitted;
+	const view = new DataView(entry.buffer, entry.byteOffset, entry.byteLength);
+	for (let at = 0; at + 6 <= entry.length; at += 6) omitted.set(view.getUint16(at, true), view.getUint32(at + 2, true));
+	return omitted;
+}
+
+/** "3000 B", "1.8 KB" — a size as people read it. */
+const sizeLabel = (bytes: number) => bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
 
 /** What one action did on the board — what the ▶ answers with. */
 export type RunActionResult = {
@@ -128,9 +149,20 @@ export function readResponse(frame: Uint8Array): ParsedResponse {
 
 /** What an action published, named and decoded by its outputSchema. */
 export function readValues(action: IActionRuntime, response: ParsedResponse): RunValue[] {
-	const schema = action.base.outputSchema ?? [];
-	return [...response.configs.entries()].map(([id, data]) => {
-		const declared = schema.find(output => generateId(output.name.toLowerCase()) === id);
+	const schema = getActionOutputSchema(action);
+	const nameOf = (id: number) => schema.find(output => generateId(output.name.toLowerCase()) === id);
+	const omitted = [...readOmitted(response.configs.get(OMITTED_ID))].map(([id, size]): RunValue => {
+		const declared = nameOf(id);
+		return {
+			name: declared?.name ?? `0x${id.toString(16).padStart(4, "0")}`,
+			...(declared && { type: shapeLabel(declared.type) }),
+			value: `${sizeLabel(size)} — too large to show here; the board has it for the next actions`,
+			bytes: [],
+			omitted: size,
+		};
+	});
+	return [...[...response.configs.entries()].filter(([id]) => id !== OMITTED_ID).map(([id, data]) => {
+		const declared = nameOf(id);
 		// Labelled like a declared list / object, so the studio shows it as one (a table).
 		const json = declared?.type === "any" ? decodeAnyJson(data) : undefined;
 		if (json) return { name: declared!.name, type: Array.isArray(json) ? "list of any" : "{ any }", value: json, bytes: Array.from(data) };
@@ -140,5 +172,5 @@ export function readValues(action: IActionRuntime, response: ParsedResponse): Ru
 			value: decodeValue(data, declared?.type),
 			bytes: Array.from(data),
 		};
-	});
+	}), ...omitted];
 }

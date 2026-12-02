@@ -120,7 +120,7 @@ export class RunActionTaskUseCase {
 				}
 				response = await answer;
 				if (frame === contextFrame && readResponse(response).id !== OutputId.SUCCESS) {
-					throw new Error("The board had no room for the outputs to run with — raise Pipeline entries in Settings → Limits");
+					throw new Error("The board ran out of memory taking the outputs to run with");
 				}
 			}
 

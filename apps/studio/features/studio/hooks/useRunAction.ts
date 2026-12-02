@@ -19,7 +19,9 @@ const IDLE: RunActionState = { running: false, result: null, error: null, ranAt:
 const INT32 = [-(2 ** 31), 2 ** 31 - 1] as const;
 
 /** A value a run showed, as the board takes it back (CONTEXT_SET) — undefined when it can't. */
-function toContextValue({ name, type, value }: RunActionResult["values"][number]): ContextValue | undefined {
+function toContextValue({ name, type, value, omitted }: RunActionResult["values"][number]): ContextValue | undefined {
+	// Too big for the board's answer: the studio never had it.
+	if (omitted !== undefined) return undefined;
 	if (typeof value === "boolean") return { name, kind: "bool", value };
 	if (typeof value === "number") {
 		const whole = Number.isInteger(value) && type !== "float" && value >= INT32[0] && value <= INT32[1];

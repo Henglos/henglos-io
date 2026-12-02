@@ -135,7 +135,8 @@ export type RunActionResult = {
 	output: { id: number; name: string };
 	/** What it published, by its outputSchema names — decoded, with the raw bytes. */
 	/** `type`: its outputSchema shape as words; a list or an object comes decoded. */
-	values: { name: string; type?: string; value: number | boolean | string | number[] | unknown[] | Record<string, unknown>; bytes: number[] }[];
+	/** `omitted`: too big for the board's answer — its size in bytes; the board has it, the studio doesn't. */
+	values: { name: string; type?: string; value: number | boolean | string | number[] | unknown[] | Record<string, unknown>; bytes: number[]; omitted?: number }[];
 };
 
 /** The ▶ on a node: runs that one action on the board, outside the flow, and waits for it. */

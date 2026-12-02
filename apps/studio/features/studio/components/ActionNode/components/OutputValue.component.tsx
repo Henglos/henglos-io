@@ -99,6 +99,19 @@ export const OutputValue: React.FC<OutputValueProps> = ({ value, showName, onEdi
 		setTimeout(() => setCopied(false), 1200);
 	};
 
+	// Too big for the board's answer: only its size came — nothing to show, copy or edit.
+	if (value.omitted !== undefined) {
+		return (
+			<div className="nodrag flex flex-col mx-2 mb-2 rounded-md border border-line-subtle bg-field overflow-hidden">
+				<div className="flex items-center gap-2 px-2 h-6 border-b border-line-subtle">
+					{showName && <Text variant="dim" size="xs" font="mono" className="break-all">{value.name}</Text>}
+					<Text variant="low" size="xs" font="mono" className="shrink-0">{value.omitted} B</Text>
+				</div>
+				<Text variant="low" size="xs" className="px-2 py-1.5">Too large to show here — the board has it, the next actions read it.</Text>
+			</div>
+		);
+	}
+
 	return (
 
 		<div className="nodrag nowheel flex flex-col mx-2 mb-2 rounded-md border border-line-subtle bg-field overflow-hidden">
