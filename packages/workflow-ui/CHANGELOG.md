@@ -1,5 +1,14 @@
 # @henglosio/workflow-ui
 
+## 3.0.1
+
+### Patch Changes
+
+- 71de341: An action's values are derived on read — `getActionOutputSchema`: its outputSchema, one per row of its `dynamicOutputSchema` list (HTTP's Pick: a row's name, or one from its path — `sourceName`), and `error` on every action with a Fallback. Binding, the inspector and decoding a response read it.
+- Updated dependencies [aaf886f]
+- Updated dependencies [71de341]
+  - @henglosio/workflow@3.1.0
+
 ## 3.0.0
 
 ### Major Changes

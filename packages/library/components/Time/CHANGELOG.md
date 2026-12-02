@@ -1,5 +1,11 @@
 # @henglosio/component-time
 
+## 3.1.0
+
+### Minor Changes
+
+- 1f7ed39: Every Fallback says why — `error` `{ code, message }` with a code to branch on and a message for people (WiFi's `reason` is now its `error`). Needs hio-system 3.1.0 (`fail()`): platform ^3.1.0. `hio create`'s template fails with `self.fail()`.
+
 ## 3.0.0
 
 ### Major Changes

@@ -1,5 +1,12 @@
 # @henglosio/cli
 
+## 3.0.1
+
+### Patch Changes
+
+- 1f7ed39: Every Fallback says why — `error` `{ code, message }` with a code to branch on and a message for people (WiFi's `reason` is now its `error`). Needs hio-system 3.1.0 (`fail()`): platform ^3.1.0. `hio create`'s template fails with `self.fail()`.
+- d32714c: The driver soft-resets the board in its raw REPL before anything runs there: a Record (or Flash, or a file write) after a program holding a lot of memory no longer fails with MemoryError.
+
 ## 3.0.0
 
 ### Major Changes

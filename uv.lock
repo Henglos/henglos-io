@@ -37,7 +37,7 @@ source = { virtual = "." }
 
 [[package]]
 name = "hio-sdk"
-version = "3.0.0"
+version = "3.1.0"
 source = { editable = "packages/hio-sdk" }
 
 [package.dev-dependencies]
