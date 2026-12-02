@@ -36,6 +36,17 @@ describe("ReplSession against the runtime", () => {
 		expect(new TextDecoder().decode(answer.configs.get(1))).toBe("1.0.0");
 	}, 30000);
 
+	// What the stopped program left in memory goes before anything runs —
+	// else a record after a program holding a lot fails with MemoryError.
+	test("opening soft-resets the board in the raw REPL, once", async () => {
+		const repl = await open();
+		expect((await repl.exec("print(1 + 1)")).trim()).toBe("2");
+		await repl.close(false);
+
+		expect(board.softResets).toBe(1);
+		expect(board.resets).toBe(0);                // main.py didn't run
+	}, 30000);
+
 	test("keeps the runtime's state between exchanges", async () => {
 		const repl = await open();
 		const erase = await repl.exchange(buildFrame(FrameType.REQUEST, 1, buildEmptyPayload(CommandId.ERASE_RECORD)));

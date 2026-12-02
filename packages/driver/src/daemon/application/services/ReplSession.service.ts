@@ -8,7 +8,9 @@ import { FrameType, parseDebug, parseFrame, type ParsedFrame } from "@henglosio/
 // to hio.tools.repl.exchange, so their ETX (0x03 = Ctrl-C) never reaches the
 // wire raw. Files (the runtime, components) are written the same way.
 //
-//   open    Ctrl-C (stops main.py), Ctrl-A -> "raw REPL; CTRL-B to exit\r\n>"
+//   open    Ctrl-C (stops main.py), Ctrl-A -> "raw REPL; CTRL-B to exit\r\n>",
+//           then Ctrl-D -> "soft reboot\r\n" + the banner again: a clean heap
+//           (in raw mode a soft reset runs boot.py, not main.py)
 //   exec    code + Ctrl-D -> "OK" + stdout + \x04 + stderr + \x04 + ">"
 //   close   Ctrl-B (normal REPL) + Ctrl-D (soft reset: main.py runs again)
 
@@ -19,6 +21,10 @@ export const REPL_BAUDRATE = 115200;
 const RAW_REPL_BANNER = Buffer.from("raw REPL; CTRL-B to exit\r\n");
 const PROMPT = Buffer.from(">");
 const EOT = Buffer.from([0x04]);
+// What a soft reset prints first ("MPY: soft reboot" on recent ports), and how
+// long boot.py may take before the raw REPL is back.
+const SOFT_REBOOT = Buffer.from("soft reboot\r\n");
+const SOFT_RESET_TIMEOUT_MS = 5000;
 
 // Raw REPL reads its input without flow control: written in small pieces,
 // with a pause between them, so the board's input buffer never overflows.
@@ -115,14 +121,29 @@ export class ReplSession {
 			await this.write(Buffer.from("\r\x01"));
 			try {
 				await this.readUntil(Buffer.concat([RAW_REPL_BANNER, PROMPT]), 1000);
-				return;
 			} catch {
 				// not answering yet — still booting, or busy; try again
+				continue;
 			}
+			await this.softReset();
+			return;
 		}
 
 		throw new ReplError("The board didn't answer on its REPL — is MicroPython running on it?");
 
+	}
+
+	// Ctrl-C stops main.py but keeps all it made — the runtime and components
+	// it imported, a trigger's server socket, a display's buffers, the values
+	// of its run — and what runs here next (an install, a record, a file
+	// write) would only get what's left: a MemoryError on a board whose
+	// program holds a lot. Ctrl-D at the raw REPL's empty prompt soft-resets
+	// it — the heap emptied, boot.py run, not main.py — and lands back in the
+	// raw REPL. Same as mpremote's.
+	private async softReset(): Promise<void> {
+		await this.write(EOT);
+		await this.readUntil(SOFT_REBOOT, SOFT_RESET_TIMEOUT_MS);
+		await this.readUntil(Buffer.concat([RAW_REPL_BANNER, PROMPT]), SOFT_RESET_TIMEOUT_MS);
 	}
 
 	// Runs `code` on the board and returns what it printed. Throws ReplError
