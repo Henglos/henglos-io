@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Input, Switch, Text } from "@henglosio/ui";
 import { emptyShapeValue, isListShape, isObjectShape, validateShape, type IShape } from "@henglosio/workflow";
 import clsx from "clsx";
+import { Plus, Trash2 } from "lucide-react";
 import Editor from "@monaco-editor/react";
 import { defineHenglosMonacoTheme, HENGLOS_MONACO_THEME } from "@/features/studio/features/code-editor/henglosMonacoTheme";
 
@@ -18,10 +19,16 @@ type ShapeValueEditorProps = {
 };
 
 /**
- * Edits a value of a shape: a list or object in text via Monaco Editor (styled like a textarea),
- * or a scalar as its field.
+ * Edits a value of a shape: a list of plain items (scalars, or objects of
+ * scalars — HTTP's Pick, Headers) as rows with an Add button; any other list
+ * or object in text via Monaco Editor (styled like a textarea); a scalar as
+ * its field.
  */
-export const ShapeValueEditor: React.FC<ShapeValueEditorProps> = ({ shape, value, onChange, maxItems, depth = 0 }) => {
+export const ShapeValueEditor: React.FC<ShapeValueEditorProps> = ({ shape, value, onChange, maxItems, labels, depth = 0 }) => {
+
+	if (isListShape(shape) && isRowShape(shape.list)) {
+		return <ListRowsEditor item={shape.list} value={value} onChange={onChange} maxItems={maxItems} labels={labels} />;
+	}
 
 	if (isListShape(shape) || isObjectShape(shape)) {
 		return <JsonEditor shape={shape} value={value} onChange={onChange} maxItems={maxItems} />;
@@ -33,6 +40,102 @@ export const ShapeValueEditor: React.FC<ShapeValueEditorProps> = ({ shape, value
 		<div className="flex flex-col gap-1.5 w-full nodrag">
 			<ScalarEditor kind={shape} value={value} onChange={onChange} />
 			{problem && <Text variant="low" size="xs" className="text-danger!">{problem}</Text>}
+		</div>
+	);
+
+};
+
+// A field typed in a row: a string, a number or a bool — not "any" (its kind
+// isn't known) nor a list / object.
+const isScalarShape = (shape: IShape) => shape !== "any" && !isListShape(shape) && !isObjectShape(shape);
+
+// An item a row can hold: a scalar, or an object of scalars (one input each).
+const isRowShape = (shape: IShape) =>
+	isScalarShape(shape) || (isObjectShape(shape) && Object.keys(shape.object).length > 0 && Object.values(shape.object).every(isScalarShape));
+
+// "path" → "Path", "content_type" → "Content type".
+const fieldLabel = (field: string) => {
+	const words = field.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+	return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+type ListRowsEditorProps = {
+	item: IShape;
+	value: unknown;
+	onChange: (value: unknown) => void;
+	maxItems?: number;
+	labels?: Record<string, string>;
+};
+
+// A list as rows — one per item, its fields side by side, a remove button
+// each — and Add for another, until maxItems.
+const ListRowsEditor: React.FC<ListRowsEditorProps> = ({ item, value, onChange, maxItems, labels }) => {
+
+	const rows = Array.isArray(value) ? value : [];
+	const fields = isObjectShape(item) ? Object.entries(item.object) : null;
+	const full = maxItems !== undefined && rows.length >= maxItems;
+
+	const setRow = (index: number, next: unknown) => onChange(rows.map((row, at) => at === index ? next : row));
+	const removeRow = (index: number) => onChange(rows.filter((_, at) => at !== index));
+	const addRow = () => { if (!full) onChange([...rows, emptyShapeValue(item)]); };
+
+	return (
+		<div className="flex flex-col gap-1 w-full nodrag">
+
+			{fields && rows.length > 0 && (
+				// The fields' names once, over their columns.
+				<div className="flex items-center gap-1 pr-7">
+					{fields.map(([field]) => (
+						<Text key={field} variant="low" size="xs" className="flex-1 min-w-0 truncate px-0.5">
+							{labels?.[field] ?? fieldLabel(field)}
+						</Text>
+					))}
+				</div>
+			)}
+
+			{rows.map((row, index) => (
+				<div key={index} className="flex items-center gap-1">
+					{fields ? fields.map(([field, shape]) => {
+						const record = row && typeof row === "object" ? row as Record<string, unknown> : {};
+						return (
+							<div key={field} className="flex-1 min-w-0">
+								<ScalarEditor
+									kind={shape}
+									value={record[field] ?? emptyShapeValue(shape)}
+									placeholder={labels?.[field] ?? fieldLabel(field)}
+									onChange={next => setRow(index, { ...record, [field]: next })}
+								/>
+							</div>
+						);
+					}) : (
+						<div className="flex-1 min-w-0">
+							<ScalarEditor kind={item} value={row} onChange={next => setRow(index, next)} />
+						</div>
+					)}
+					<button
+						type="button"
+						onClick={() => removeRow(index)}
+						className="flex items-center justify-center size-6 shrink-0 rounded-sm text-fg-muted hover:text-danger hover:bg-hover cursor-pointer"
+						title="Remove"
+					>
+						<Trash2 size={12} />
+					</button>
+				</div>
+			))}
+
+			<button
+				type="button"
+				onClick={addRow}
+				disabled={full}
+				className={clsx(
+					"flex items-center justify-center gap-1.5 h-7 w-full rounded-md border border-dashed text-xs transition-colors",
+					full ? "border-line-subtle text-fg-muted cursor-not-allowed" : "border-line text-fg-secondary hover:text-fg hover:bg-hover cursor-pointer",
+				)}
+			>
+				<Plus size={12} />
+				{full ? `At most ${maxItems}` : "Add"}
+			</button>
+
 		</div>
 	);
 
@@ -171,7 +274,7 @@ export const JsonEditor: React.FC<JsonEditorProps> = ({ shape, value, onChange, 
 };
 
 // One scalar: a string, a number (kept as typed until it reads as one), a bool.
-const ScalarEditor: React.FC<{ kind: IShape; value: unknown; onChange: (value: unknown) => void }> = ({ kind, value, onChange }) => {
+const ScalarEditor: React.FC<{ kind: IShape; value: unknown; onChange: (value: unknown) => void; placeholder?: string }> = ({ kind, value, onChange, placeholder }) => {
 
 	const isText = kind === "string";
 	const isInteger = kind === "integer";
@@ -196,7 +299,7 @@ const ScalarEditor: React.FC<{ kind: IShape; value: unknown; onChange: (value: u
 			<Input.Field
 				value={draft}
 				inputMode={isText ? "text" : isInteger ? "numeric" : "decimal"}
-				placeholder={isText ? "text" : "0"}
+				placeholder={placeholder ?? (isText ? "text" : "0")}
 				className={isText ? undefined : "font-mono tabular-nums"}
 				onChange={event => {
 					const next = isText ? event.target.value : event.target.value.replace(",", ".");
