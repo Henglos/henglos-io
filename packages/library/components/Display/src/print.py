@@ -1,7 +1,7 @@
 from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
 
 from .fonts import ADVANCE
-from .oled import CHAR, display, forget, format_text, number, printable, show_value, text, update, wiring
+from .oled import CHAR, connect, format_text, lost, number, printable, show_value, text, update
 
 
 # Display / Print — writes text (or a bound value) on the screen.
@@ -33,22 +33,19 @@ class PrintAction(HIOAction):
 
 	async def execute(self, context):
 
-		wired = wiring(context, "print")
-		if wired is None:
-			return FALLBACK
-		screen = display(wired)
+		screen = connect(context, "print")
 		if screen is None:
-			return FALLBACK
+			return FALLBACK                 # connect() said why
 
 		font = text(context.get("print/font"), "standard")
 		if font not in ADVANCE:
-			return FALLBACK
+			return self.fail("font", "Unknown Font: " + font)
 		scale = int(text(context.get("print/text size"), "1"))
 		height = CHAR * scale
 		advance = ADVANCE[font] * scale
 		y = (int(number(context.get("print/line"), 1)) - 1) * CHAR
 		if not 0 <= y <= screen.height - CHAR:
-			return FALLBACK
+			return self.fail("line", "Line %d is off the screen — 1 to %d on this one" % (y // CHAR + 1, screen.height // CHAR))
 
 		decimals = min(max(int(number(context.get("print/decimals"), _DECIMALS)), 0), 6)
 		content = format_text(text(context.get("print/format"), ""), show_value(context.get("print/text"), decimals))
@@ -81,6 +78,5 @@ class PrintAction(HIOAction):
 			try:
 				screen.show()
 			except OSError:
-				forget(screen)
-				return FALLBACK
+				return lost(context, screen)
 		return SUCCESS

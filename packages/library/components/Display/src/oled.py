@@ -1,6 +1,8 @@
 from machine import Pin, SoftI2C
 import framebuf
 
+from henglosio.sdk import fail
+
 from . import fonts
 
 
@@ -141,6 +143,34 @@ class Display:
 					fb.fill_rect(x + rx * scale, y + ry * scale, scale, scale, 1 - color)
 		return height
 
+	def sprite(self, data, width: int, height: int, x: int, y: int, scale: int, color: int) -> None:
+		# As bitmap() with only its lit pixels drawn — fast at 1x, where
+		# framebuf blits it natively (an animation's frame: the other branches
+		# wait while it's drawn). Bigger, pixel by pixel.
+		if scale == 1:
+			source = framebuf.FrameBuffer(data, width, height, framebuf.MONO_HLSB)
+			if color == 1:
+				self.fb.blit(source, x, y, 0)
+				return
+			try:
+				# Off: lit pixels erase (a palette maps 1 to 0); key 0 skips the rest.
+				palette = framebuf.FrameBuffer(bytearray(1), 2, 1, framebuf.MONO_HLSB)
+				palette.pixel(1, 0, 0)
+				self.fb.blit(source, x, y, 0, palette)
+				return
+			except TypeError:
+				pass                                    # no palette before MicroPython 1.20
+		self.bitmap(data, width, x, y, scale, color, True)
+
+	def snapshot(self, x: int, y: int, width: int, height: int):
+		# A copy of an area of the buffer — restore() puts it back.
+		copy = framebuf.FrameBuffer(bytearray(width * ((height + 7) // 8)), width, height, framebuf.MONO_VLSB)
+		copy.blit(self.fb, -x, -y)
+		return copy
+
+	def restore(self, copy, x: int, y: int) -> None:
+		self.fb.blit(copy, x, y)
+
 	def polygon(self, x: int, y: int, points, color: int, fill: bool) -> None:
 		# The closed shape through `points` ([(x, y), ...], relative to x, y).
 		fb = self.fb
@@ -203,10 +233,12 @@ def display(wired) -> "Display | None":
 
 
 def forget(found: Display) -> None:
-	# Drops a display that stopped answering — the next action sets it up again.
+	# Drops a display that stopped answering — the next action sets it up
+	# again — and the animations' slots on it.
 	for key, value in list(_displays.items()):
 		if value is found:
 			del _displays[key]
+	forget_slots(found)
 
 
 def wiring(context, action: str):
@@ -219,6 +251,28 @@ def wiring(context, action: str):
 	if sda is None or scl is None or sda == scl or address is None or model not in MODELS:
 		return None
 	return sda, scl, address, model
+
+
+def connect(context, action: str) -> "Display | None":
+	# The display `action`'s wiring configs point at — or None, with its
+	# Fallback's "error" published: the wiring makes no sense, or nothing
+	# answers there. The action returns FALLBACK on None.
+	wired = wiring(context, action)
+	if wired is None:
+		fail(context, "wiring", "Set SDA and SCL (two different pins), the Address in hex (0x3C) and a Model")
+		return None
+	screen = display(wired)
+	if screen is None:
+		sda, scl, address, _ = wired
+		fail(context, "no_display", "No display answers at 0x%02X on SDA %s / SCL %s — check the wiring, the Address and its power" % (address, sda, scl))
+	return screen
+
+
+def lost(context, screen: Display) -> str:
+	# The display stopped answering mid-way (a loose wire, its power): it's
+	# set up again by the next action. Returns FALLBACK, "error" published.
+	forget(screen)
+	return fail(context, "no_display", "The display stopped answering — check its wiring and power")
 
 
 def update(context, action: str) -> bool:
@@ -289,40 +343,55 @@ def parse_points(value: str) -> "list | None":
 	return points if len(points) >= 3 else None
 
 
-def decode_bitmap(value: str, encoding: str) -> "bytes | None":
-	# The bytes of a typed bitmap: hex ("00ff…", "0x00, 0xFF" pasted from
-	# image2cpp works too) or base64. None when it isn't valid.
-	import binascii
-	try:
-		if encoding == "base64":
-			return binascii.a2b_base64(value.strip())
-		digits = value.lower().replace("0x", "").replace(",", "").replace(" ", "").replace("\n", "")
-		return binascii.unhexlify(digits)
-	except (ValueError, TypeError):
+def read_file(path: str) -> "bytes | None":
+	# A file's whole content on the board's filesystem — None when it's
+	# missing (or no path was given).
+	if not path:
 		return None
-
-
-def read_pbm(path: str):
-	# A P4 PBM on the board's filesystem (an attached file — the studio turns
-	# images into one) -> (width, rows): rows of ceil(width / 8) bytes, MSB
-	# first, a set bit lit — what Display.bitmap() draws. None when it's
-	# missing or isn't one.
 	try:
 		with open(path, "rb") as file:
-			data = file.read()
+			return file.read()
 	except OSError:
 		return None
-	if data[:2] != b"P4":
+
+
+def decode_bitmap(content: bytes, encoding: str) -> "bytes | None":
+	# The bytes of a bitmap file: as they are (binary), hex ("00ff…", or
+	# "0x00, 0xFF, …" saved from image2cpp) or base64. None when it isn't valid.
+	if encoding == "binary":
+		return content or None
+	import binascii
+	try:
+		value = str(content, "ascii")
+		if encoding == "base64":
+			return binascii.a2b_base64("".join(value.split())) or None
+		digits = "".join(value.lower().replace("0x", "").replace(",", " ").split())
+		return binascii.unhexlify(digits) or None
+	except (ValueError, TypeError, UnicodeError):
 		return None
 
-	# Three header fields' worth: "P4", width, height — whitespace between, "#" comments skipped.
+
+def pbm_header(data: "bytes | None"):
+	# A P4 PBM's header -> (width, height, start, comments): where its rows
+	# start in `data`, and the text of its "#" comments. None when it isn't
+	# one (or `data` doesn't hold all of the header).
+	if not data or data[:2] != b"P4":
+		return None
+
+	# "P4", width, height — whitespace between, "#" comments kept aside.
 	fields = []
+	comments = []
 	index = 2
 	while len(fields) < 2 and index < len(data):
 		char = data[index]
 		if char == 35:                                   # "#": to the end of the line
+			start = index + 1
 			while index < len(data) and data[index] != 10:
 				index += 1
+			try:
+				comments.append(str(data[start:index], "ascii").strip())
+			except UnicodeError:
+				pass
 		elif 48 <= char <= 57:                           # a number
 			start = index
 			while index < len(data) and 48 <= data[index] <= 57:
@@ -330,13 +399,247 @@ def read_pbm(path: str):
 			fields.append(int(str(data[start:index], "ascii")))
 			continue
 		index += 1
-	if len(fields) < 2:
+	if len(fields) < 2 or index >= len(data) or fields[0] < 1 or fields[1] < 1:
 		return None
-	width, height = fields
-	rows = data[index + 1:index + 1 + ((width + 7) // 8) * height]     # one whitespace after the height
-	if width < 1 or len(rows) != ((width + 7) // 8) * height:
+	return fields[0], fields[1], index + 1, comments     # one whitespace after the height
+
+
+def parse_pbm(data: "bytes | None"):
+	# A P4 PBM (an attached file — the studio turns images into one) ->
+	# (width, rows): rows of ceil(width / 8) bytes, MSB first, a set bit lit
+	# — what Display.bitmap() draws. None when it isn't one.
+	header = pbm_header(data)
+	if header is None:
+		return None
+	width, height, start, _ = header
+	rows = data[start:start + ((width + 7) // 8) * height]
+	if len(rows) != ((width + 7) // 8) * height:
 		return None
 	return width, rows
+
+
+# --- animations ---
+#
+# An animation file is a P4 PBM with its frames stacked top to bottom, each
+# as tall as the next. The studio writes how many and how long each shows
+# in a comment — "# hio-anim frames=12 delays=100,80,…" (ms; one value: all
+# the same). Without it — a sprite sheet made by hand — Frame Height says
+# where one ends.
+
+# The most a header (and its delays) can take — read at once, before the frames.
+_HEADER_BYTES = 1024
+
+
+class Animation:
+	# An open animation file: one frame at a time read from it (seek), so
+	# only one frame is ever in memory, however many it has.
+
+	def __init__(self, file, width: int, height: int, frames: int, delays: list, start: int) -> None:
+		self._file = file
+		self.width = width
+		self.height = height            # one frame's
+		self.frames = frames
+		self.delays = delays            # ms, one per frame — [] when the file doesn't say
+		self._start = start
+		self.frame_bytes = ((width + 7) // 8) * height
+		self.buffer = bytearray(self.frame_bytes)
+
+	def read(self, index: int) -> "bytearray | None":
+		# Frame `index`'s rows — in self.buffer, overwritten by the next read.
+		try:
+			self._file.seek(self._start + index * self.frame_bytes)
+			if self._file.readinto(self.buffer) != self.frame_bytes:
+				return None
+		except OSError:
+			return None
+		return self.buffer
+
+	def delay(self, index: int, default: int) -> int:
+		if not self.delays:
+			return default
+		return self.delays[index] if index < len(self.delays) else self.delays[-1]
+
+	def close(self) -> None:
+		try:
+			self._file.close()
+		except OSError:
+			pass
+
+
+def _anim_comment(comments: list):
+	# "hio-anim frames=N delays=a,b,…" -> (frames, delays) — None without one.
+	for comment in comments:
+		words = comment.split()
+		if not words or words[0] != "hio-anim":
+			continue
+		frames, delays = 0, []
+		try:
+			for word in words[1:]:
+				key, _, value = word.partition("=")
+				if key == "frames":
+					frames = int(value)
+				elif key == "delays":
+					delays = [max(0, int(delay)) for delay in value.split(",") if delay]
+		except ValueError:
+			return None
+		return frames, delays
+	return None
+
+
+def open_animation(path: str, frame_height: int) -> "Animation | str":
+	# The animation at `path` — its frames from the file's own comment, or
+	# frame_height px each (a sprite sheet), or the whole image as one frame.
+	# Why it can't be, as a message, when it's missing or the sizes don't add up.
+	if not path:
+		return "No animation attached (or no Path given)"
+	try:
+		file = open(path, "rb")
+	except OSError:
+		return "No file at %s — an attached one goes with the workflow when a session starts" % path
+	try:
+		header = pbm_header(file.read(_HEADER_BYTES))
+		if header is None:
+			file.close()
+			return "%s isn't a P4 PBM" % path
+		width, height, start, comments = header
+
+		described = _anim_comment(comments)
+		delays = []
+		if described is not None and described[0] > 0:
+			frames, delays = described
+		elif frame_height > 0:
+			if height % frame_height:
+				file.close()
+				return "Frame Height %d doesn't divide the sheet's %d px" % (frame_height, height)
+			frames = height // frame_height
+		else:
+			frames = 1
+		if height % frames:
+			file.close()
+			return "%s says %d frames, which don't divide its %d px" % (path, frames, height)
+		return Animation(file, width, height // frames, frames, delays, start)
+	except (OSError, MemoryError) as error:
+		file.close()
+		return "Couldn't read %s: %r" % (path, error)
+
+
+class Slot:
+	# An animation's place on a screen, by its name: the area it draws in,
+	# what was under it (Background keep) — kept after it ends on its last
+	# frame, so the next run of the same name (a Timer Trigger's loop) draws
+	# over the real background, not over that frame — and the run playing.
+
+	def __init__(self, screen: Display, area: tuple, keep: bool, color: int, background=None) -> None:
+		self.screen = screen
+		self.area = area                # (x, y, width, height), px on screen
+		self.keep = keep
+		self.color = color
+		x, y, width, height = area
+		if keep and background is None:
+			background = screen.snapshot(x, y, width, height)
+		self.background = background if keep else None
+		self.playing = False
+		self.stopped = False            # Stop Animation (or a new run) — seen between frames
+		self.erase = False              # ... and asked it to erase what it shows
+
+	def matches(self, screen: Display, area: tuple, keep: bool, color: int) -> bool:
+		return self.screen is screen and self.area == area and self.keep == keep and self.color == color
+
+	def clean(self) -> None:
+		# The area as it was: the background (keep), or blank — in the
+		# opposite of Color, so the frames show.
+		x, y, width, height = self.area
+		if self.background is not None:
+			self.screen.restore(self.background, x, y)
+		else:
+			self.screen.fb.fill_rect(x, y, width, height, 1 - self.color)
+
+	def pages(self) -> tuple:
+		_, y, _, height = self.area
+		return y // 8, (y + height - 1) // 8
+
+
+# The animations' slots, by name — Stop Animation finds them here.
+_slots = {}
+
+
+def claim(name: str, screen: Display, area: tuple, keep: bool, color: int) -> Slot:
+	# The slot a new run of `name` plays in — the one it left, when it's the
+	# same place (its background still good), or a fresh one. A run still
+	# playing under that name is stopped (it ends between two frames).
+	old = _slots.get(name)
+	background = None
+	if old is not None:
+		same = old.matches(screen, area, keep, color)
+		if not old.playing and same:
+			old.stopped = old.erase = False
+			old.playing = True
+			return old
+		if old.playing:
+			old.stopped = True          # it ends between two frames, and leaves the area to this one
+		else:
+			old.clean()                 # moved or changed: its last frame goes
+		if same:
+			background = old.background
+	slot = Slot(screen, area, keep, color, background)
+	slot.playing = True
+	_slots[name] = slot
+	return slot
+
+
+def release(name: str, slot: Slot, erase: bool) -> None:
+	# A run's end: its last frame stays (the slot is kept for the next run),
+	# or goes — the background back, the slot forgotten. A run another took
+	# over from leaves the area to it.
+	slot.playing = False
+	if _slots.get(name) is not slot:
+		return
+	if erase or slot.erase:
+		del _slots[name]
+		slot.clean()
+		try:
+			slot.screen.show(slot.pages())
+		except OSError:
+			pass                        # the next action finds out (and sets it up again)
+
+
+def blank_slots(screen: Display) -> None:
+	# The whole screen was cleared: what's under each animation is blank now
+	# — what one puts back (or the next run of it, over its last frame).
+	for slot in _slots.values():
+		if slot.screen is screen and slot.background is not None:
+			slot.background.fill(0)
+
+
+def forget_slots(screen: Display) -> None:
+	# A display that stopped answering takes its slots along.
+	for key, slot in list(_slots.items()):
+		if slot.screen is screen:
+			del _slots[key]
+
+
+def stop(name: str, erase: bool) -> int:
+	# Stops the animation `name` — every one when it's empty — and, with
+	# `erase`, takes its frame off the screen (also once it's over). How
+	# many it found.
+	names = [name] if name else list(_slots)
+	count = 0
+	for key in names:
+		slot = _slots.get(key)
+		if slot is None:
+			continue
+		count += 1
+		if slot.playing:
+			slot.stopped = True
+			slot.erase = slot.erase or erase
+		elif erase:
+			del _slots[key]
+			slot.clean()
+			try:
+				slot.screen.show(slot.pages())
+			except OSError:
+				forget(slot.screen)
+	return count
 
 
 def printable(content: str) -> str:

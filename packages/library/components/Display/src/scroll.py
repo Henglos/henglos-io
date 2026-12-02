@@ -1,7 +1,7 @@
 from henglosio.sdk import HIOAction, action, sleep_ms, SUCCESS, FALLBACK
 
 from .fonts import ADVANCE, width as text_width
-from .oled import CHAR, display, forget, format_text, number, printable, show_value, text, wiring
+from .oled import CHAR, connect, format_text, lost, number, printable, show_value, text
 
 
 # Display / Scroll — text running across a line, marquee-style: in from one
@@ -30,23 +30,24 @@ class ScrollAction(HIOAction):
 
 	async def execute(self, context):
 
-		wired = wiring(context, "scroll")
-		if wired is None:
-			return FALLBACK
-		screen = display(wired)
+		screen = connect(context, "scroll")
 		if screen is None:
-			return FALLBACK
+			return FALLBACK                 # connect() said why
 
 		font = text(context.get("scroll/font"), "standard")
 		if font not in ADVANCE:
-			return FALLBACK
+			return self.fail("font", "Unknown Font: " + font)
 		scale = int(text(context.get("scroll/text size"), "1"))
 		height = CHAR * scale
 		y = (int(number(context.get("scroll/line"), 1)) - 1) * CHAR
 		speed = number(context.get("scroll/speed"), 60)
 		passes = int(number(context.get("scroll/passes"), 1))
-		if not 0 <= y <= screen.height - height or speed <= 0 or passes < 1:
-			return FALLBACK
+		if not 0 <= y <= screen.height - height:
+			return self.fail("line", "Line %d doesn't fit %d px of text on this %d-px screen" % (y // CHAR + 1, height, screen.height))
+		if speed <= 0:
+			return self.fail("speed", "Speed must be above 0")
+		if passes < 1:
+			return self.fail("passes", "Passes must be 1 at least")
 
 		content = printable(format_text(text(context.get("scroll/format"), ""), show_value(context.get("scroll/text"), 2)))
 		span = text_width(content, font) * scale
@@ -68,7 +69,6 @@ class ScrollAction(HIOAction):
 			fb.fill_rect(0, y, screen.width, height, 0)
 			screen.show(pages)
 		except OSError:
-			forget(screen)
-			return FALLBACK
+			return lost(context, screen)
 
 		return SUCCESS

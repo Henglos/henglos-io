@@ -3,7 +3,7 @@ name: Display
 schemaVersion: 1
 
 dependences:
-  platform: ^3.0.0
+  platform: ^3.1.0
 
 schema:
 
@@ -12,8 +12,8 @@ schema:
     A monochrome I2C OLED — SSD1306 (0.96", 128x64 or 128x32) or SH1106
     (1.3", 128x64), 4 pins. Print text in 3 fonts and 4 sizes, Scroll it,
     Draw shapes (any shape from its vertices), show an Image (built-in
-    icons or your own bitmap), and readings as a Bar, a Gauge or a Chart
-    over time. Actions draw into a buffer and Update Screen sends it — turn
+    icons or your own bitmap), play an Animation (a GIF), and readings as
+    a Bar, a Gauge or a Chart over time. Actions draw into a buffer and Update Screen sends it — turn
     it off on all but the last to build a screen without flicker.
 
   # Wire ids come from the lowercased displayNames (computeWireActionId /
@@ -347,7 +347,7 @@ schema:
         - *address
 
     - displayName: Image
-      description: Draws a bitmap — one of the built-in 16x16 icons, an image you attach, or bytes from image2cpp — 1x to 4x.
+      description: Draws a bitmap — one of the built-in 16x16 icons, an image you attach, or a bitmap file already on the board — 1x to 4x.
       script: src/image.py
       configurations:
         - *sda
@@ -355,7 +355,7 @@ schema:
         - *model
         - displayName: Source
           name: source
-          description: A built-in icon, an image file you attach (any size — it's fitted to the screen), or bitmap bytes you type in.
+          description: A built-in icon, an image file you attach (any size — it's fitted to the screen), or a bitmap file on the board, by its path.
           type: options
           default: icon
           options:
@@ -363,8 +363,8 @@ schema:
               value: icon
             - name: Image file
               value: file
-            - name: Custom bytes
-              value: custom
+            - name: File on the board
+              value: path
         - displayName: Bitmap
           name: bitmap
           description: >
@@ -411,41 +411,42 @@ schema:
                 - { name: Arrow down, value: arrow_down }
                 - { name: Arrow left, value: arrow_left }
                 - { name: Arrow right, value: arrow_right }
-        - displayName: Data
-          name: data
+        - displayName: Path
+          name: path
           description: >
-            Your bitmap, in Encoding — from image2cpp ("Horizontal - 1 bit per
-            pixel"): rows of Width / 8 bytes, the leftmost pixel in the top bit.
-            It fits one setting: 64 bytes by default (16x16 in hex, 24x16 in
-            base64) — raise Data size in Platform settings for more.
+            Where the bitmap is on the board — put there in the Files panel,
+            saved by Filesystem Write or downloaded. The action reads it, so
+            any size fits. A .pbm (P4) is drawn as is; anything else is
+            image2cpp's "Horizontal - 1 bit per pixel" (rows of Width / 8
+            bytes, the leftmost pixel in the top bit), in Encoding.
           type: string
-          placeholder: "e.g. 0x18, 0x3C, … or GDw…"
-          displayOptions: { show: { source: [custom] } }
-          patternMatch: any
-          patterns:
-            - regex: '^\s*(0x)?[0-9a-fA-F]{2}(\s*,?\s*(0x)?[0-9a-fA-F]{2})*\s*,?\s*$'
-              message: Hex bytes (00ff… or 0x00, 0xFF…).
-            - regex: '^\s*(?=\S)([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?\s*$'
-              message: Base64 (a multiple of 4 characters).
+          default: ""
+          placeholder: /images/logo.bin
+          displayOptions: { show: { source: [path] } }
         - displayName: Encoding
           name: encoding
-          description: How Data is written — Hex (what image2cpp's "Arduino code" shows) or Base64 (shorter, fits a bigger image).
+          description: >
+            How the file holds the bytes — Binary (the bytes themselves), Hex
+            (what image2cpp's "Arduino code" shows: 0x18, 0x3C, …) or Base64.
+            A .pbm ignores it.
           type: options
-          default: hex
-          displayOptions: { show: { source: [custom] } }
+          default: binary
+          displayOptions: { show: { source: [path] } }
           options:
+            - name: Binary
+              value: binary
             - name: Hex
               value: hex
             - name: Base64
               value: base64
         - displayName: Width
           name: width
-          description: The bitmap's width, in px — 1 to 128. Its height follows from the data.
+          description: The bitmap's width, in px — 1 to 128. Its height follows from the file. A .pbm ignores it.
           type: number
           typeOptions: { numberPrecision: 0, minValue: 1, maxValue: 128 }
           default: 16
           placeholder: 1–128
-          displayOptions: { show: { source: [custom] } }
+          displayOptions: { show: { source: [path] } }
         - displayName: X
           name: x
           description: The image's left edge, in px from the left — 0 to 127.
@@ -496,6 +497,164 @@ schema:
         - name: height
           type: integer
           description: The image's height on screen, in px (after Scale).
+
+    - displayName: Animate
+      description: >
+        Plays an animation — a GIF you attach, or a sprite sheet — Loops times.
+        The flow waits while it plays: in a branch of its own (a Timer
+        Trigger's) it runs alongside the rest, and a Switch before it can
+        pick which one. Stop Animation ends it early.
+      script: src/animate.py
+      configurations:
+        - *sda
+        - *scl
+        - *model
+        - displayName: Source
+          name: source
+          description: An animation you attach, or a file already on the board, by its path.
+          type: options
+          default: file
+          options:
+            - name: Attached file
+              value: file
+            - name: File on the board
+              value: path
+        - displayName: Animation
+          name: animation
+          description: >
+            A GIF (or an animated WebP/PNG) — the studio turns each frame into
+            the screen's black and white, fitted in 128x64, keeping its timing.
+            A .pbm is taken as is: a sprite sheet, frames stacked top to bottom
+            (see Frame Height). It reaches the board with the workflow.
+          type: file
+          image: { format: pbm, maxWidth: 128, maxHeight: 64, animated: true }
+          displayOptions: { show: { source: [file] } }
+        - displayName: Path
+          name: path
+          description: >
+            Where the animation is on the board — a P4 .pbm, frames stacked top
+            to bottom (one the studio made from a GIF, or a sprite sheet).
+          type: string
+          default: ""
+          placeholder: /images/walk.pbm
+          displayOptions: { show: { source: [path] } }
+        - displayName: Frame Height
+          name: frameHeight
+          description: >
+            For a sprite sheet: each frame's height, in px — the frames are
+            stacked top to bottom. Empty: as the file says (a GIF's), or the
+            whole image is one frame.
+          type: number
+          typeOptions: { numberPrecision: 0, minValue: 1, maxValue: 64 }
+          placeholder: from the file
+        - displayName: Name
+          name: name
+          description: >
+            What Stop Animation calls it. A new Animate of the same name takes
+            over from one still playing. Two at once on the screen need two names.
+          type: string
+          default: animation
+          placeholder: animation
+          patterns:
+            - { name: MaxLength, value: 24 }
+        - displayName: X
+          name: x
+          description: The animation's left edge, in px from the left — 0 to 127.
+          type: number
+          typeOptions: { numberPrecision: 0, minValue: 0, maxValue: 127 }
+          default: 0
+          placeholder: 0–127
+        - displayName: "Y"
+          name: y
+          description: The animation's top edge, in px from the top — 0 to 63.
+          type: number
+          typeOptions: { numberPrecision: 0, minValue: 0, maxValue: 63 }
+          default: 0
+          placeholder: 0–63
+        - displayName: Scale
+          name: scale
+          description: How many screen pixels each of its pixels takes. 1x is the fastest — bigger ones take longer to draw each frame.
+          type: options
+          default: "1"
+          options:
+            - { name: 1x, value: "1" }
+            - { name: 2x, value: "2" }
+            - { name: 3x, value: "3" }
+            - { name: 4x, value: "4" }
+        - displayName: Speed
+          name: speed
+          description: Frames a second, 1 to 60. Empty — the file's own timing (a GIF's), or 10 a second.
+          type: number
+          typeOptions: { numberPrecision: 0, minValue: 1, maxValue: 60 }
+          placeholder: from the file
+        - displayName: Loops
+          name: loops
+          description: How many times it plays before the flow goes on — 0 plays until Stop Animation (or the program) ends it.
+          type: number
+          typeOptions: { numberPrecision: 0, minValue: 0, maxValue: 1000 }
+          default: 1
+          placeholder: 0 = until stopped
+        - displayName: Color
+          name: color
+          description: Its pixels lit (On), or Off to cut it out of something lit.
+          type: options
+          default: "on"
+          options:
+            - name: "On (lit)"
+              value: "on"
+            - name: "Off (erase)"
+              value: "off"
+        - displayName: Background
+          name: background
+          description: >
+            What's behind each frame — what was on the screen there when it
+            started (Keep), or a blank area (in the opposite of Color).
+          type: options
+          default: keep
+          options:
+            - name: Keep what's under it
+              value: keep
+            - name: Blank
+              value: blank
+        - displayName: At the End
+          name: atTheEnd
+          description: >
+            What stays once it's played — its last frame (the next run of the
+            same Name starts from the background, not over it), or nothing.
+          type: options
+          default: last
+          options:
+            - name: Last frame
+              value: last
+            - name: Erase it
+              value: erase
+        - *address
+      outputs:
+        - { id: done, name: Done }
+        - { id: stopped, name: Stopped }
+
+    - displayName: Stop Animation
+      description: >
+        Ends an Animate that's playing — from any branch — between two frames;
+        it goes out its Stopped output. Erase takes its frame off the screen too.
+      script: src/stop_animation.py
+      configurations:
+        - displayName: Name
+          name: name
+          description: The Animate's Name. Empty — every animation.
+          type: string
+          default: animation
+          placeholder: empty = all
+        - displayName: Erase
+          name: erase
+          description: Put back what was under it — also for one that's over, still showing its last frame.
+          type: boolean
+          label: Erase it
+          default: false
+      outputSchema:
+        - name: found
+          type: integer
+          description: How many animations it stopped (or erased).
 
     - displayName: Bar
       description: A horizontal bar filled by a value between Min and Max — a sensor reading, a level, a progress.

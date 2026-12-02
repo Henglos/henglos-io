@@ -291,11 +291,14 @@ export const VariableInputSchema = BaseConfigurationSchema.extend({
 // session starts (see ResolveBoardInstall) — the config itself carries only
 // where it is there: its board path, as text. `image`: the studio converts a
 // picked image to that format first (a 1-bit PBM fitting maxWidth x
-// maxHeight), so the action reads a ready bitmap.
+// maxHeight), so the action reads a ready bitmap. `animated`: every frame of
+// a GIF (or animated WebP/PNG), stacked top to bottom in one PBM, with a
+// "# hio-anim frames=N delays=a,b,…" comment (ms) — Display's Animate.
 export const FileImageSchema = zod.object({
 	format: zod.literal("pbm"),
 	maxWidth: zod.number().int().positive(),
 	maxHeight: zod.number().int().positive(),
+	animated: zod.boolean().optional(),
 }).strict();
 
 /** A file to attach (an image, a certificate…) — it goes on the board with the session. */

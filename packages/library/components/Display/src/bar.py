@@ -1,6 +1,6 @@
 from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
 
-from .oled import display, forget, number, update, wiring
+from .oled import connect, lost, number, update
 
 
 # Display / Bar — a horizontal bar filled by a value between Min and Max:
@@ -25,18 +25,17 @@ class BarAction(HIOAction):
 
 	async def execute(self, context):
 
-		wired = wiring(context, "bar")
-		if wired is None:
-			return FALLBACK
-		screen = display(wired)
+		screen = connect(context, "bar")
 		if screen is None:
-			return FALLBACK
+			return FALLBACK                 # connect() said why
 
 		value = context.get("bar/value")
 		low = number(context.get("bar/min"), 0)
 		high = number(context.get("bar/max"), 100)
-		if value is None or high <= low:
-			return FALLBACK
+		if value is None:
+			return self.fail("no_value", "Value is empty — bind it to a reading or a variable")
+		if high <= low:
+			return self.fail("range", "Max (%s) must be above Min (%s)" % (high, low))
 		value = float(value)
 
 		x = int(number(context.get("bar/x"), 0))
@@ -44,7 +43,7 @@ class BarAction(HIOAction):
 		width = int(number(context.get("bar/width"), screen.width))
 		height = int(number(context.get("bar/height"), 8))
 		if width < 3 or height < 3:
-			return FALLBACK
+			return self.fail("size", "Width and Height must be 3 px at least (%d x %d)" % (width, height))
 		border = context.get("bar/border")
 		border = True if border is None else bool(border)
 
@@ -66,6 +65,5 @@ class BarAction(HIOAction):
 			try:
 				screen.show()
 			except OSError:
-				forget(screen)
-				return FALLBACK
+				return lost(context, screen)
 		return SUCCESS

@@ -1,6 +1,6 @@
 from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
 
-from .oled import display, forget, number, text, update, wiring
+from .oled import connect, lost, number, text, update
 
 
 # Display / Chart — a value's history as a graph: each run adds the value
@@ -28,16 +28,13 @@ class ChartAction(HIOAction):
 
 	async def execute(self, context):
 
-		wired = wiring(context, "chart")
-		if wired is None:
-			return FALLBACK
-		screen = display(wired)
+		screen = connect(context, "chart")
 		if screen is None:
-			return FALLBACK
+			return FALLBACK                 # connect() said why
 
 		value = context.get("chart/value")
 		if value is None:
-			return FALLBACK
+			return self.fail("no_value", "Value is empty — bind it to a reading or a variable")
 
 		x = int(number(context.get("chart/x"), 0))
 		y = int(number(context.get("chart/y"), 0))
@@ -48,9 +45,9 @@ class ChartAction(HIOAction):
 		inset = 1 if border else 0
 		plot_width, plot_height = width - 2 * inset, height - 2 * inset
 		if plot_width < 2 or plot_height < 2:
-			return FALLBACK
+			return self.fail("size", "Too small to plot — Width and Height must leave 2 px inside the border (%d x %d)" % (width, height))
 
-		key = (wired, x, y, width, height)
+		key = (screen, x, y, width, height)
 		history = _histories.setdefault(key, [])
 		history.append(float(value))
 		del history[:-plot_width]
@@ -96,6 +93,5 @@ class ChartAction(HIOAction):
 			try:
 				screen.show()
 			except OSError:
-				forget(screen)
-				return FALLBACK
+				return lost(context, screen)
 		return SUCCESS

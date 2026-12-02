@@ -2,7 +2,7 @@ import math
 
 from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
 
-from .oled import display, forget, number, show_value, update, wiring
+from .oled import connect, lost, number, show_value, update
 
 
 # Display / Gauge — a dial: a half circle with ticks and a needle pointing at
@@ -32,19 +32,20 @@ class GaugeAction(HIOAction):
 
 	async def execute(self, context):
 
-		wired = wiring(context, "gauge")
-		if wired is None:
-			return FALLBACK
-		screen = display(wired)
+		screen = connect(context, "gauge")
 		if screen is None:
-			return FALLBACK
+			return FALLBACK                 # connect() said why
 
 		value = context.get("gauge/value")
 		low = number(context.get("gauge/min"), 0)
 		high = number(context.get("gauge/max"), 100)
 		radius = int(number(context.get("gauge/radius"), 30))
-		if value is None or high <= low or radius < 8:
-			return FALLBACK
+		if value is None:
+			return self.fail("no_value", "Value is empty — bind it to a reading or a variable")
+		if high <= low:
+			return self.fail("range", "Max (%s) must be above Min (%s)" % (high, low))
+		if radius < 8:
+			return self.fail("size", "Radius must be 8 px at least (%d)" % radius)
 		value = float(value)
 
 		cx = int(number(context.get("gauge/x"), screen.width // 2))
@@ -86,6 +87,5 @@ class GaugeAction(HIOAction):
 			try:
 				screen.show()
 			except OSError:
-				forget(screen)
-				return FALLBACK
+				return lost(context, screen)
 		return SUCCESS

@@ -1,6 +1,6 @@
 from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
 
-from .oled import display, forget, number, wiring
+from .oled import connect, lost, number
 
 
 # Display / Settings — the screen's brightness, orientation, colors and power.
@@ -24,12 +24,9 @@ class SettingsAction(HIOAction):
 
 	async def execute(self, context):
 
-		wired = wiring(context, "settings")
-		if wired is None:
-			return FALLBACK
-		screen = display(wired)
+		screen = connect(context, "settings")
 		if screen is None:
-			return FALLBACK
+			return FALLBACK                 # connect() said why
 
 		contrast = int(min(max(number(context.get("settings/contrast"), 207), 0), 255))
 		flipped = _toggle(context.get("settings/rotate 180"), False)
@@ -44,7 +41,6 @@ class SettingsAction(HIOAction):
 			screen.invert(_toggle(context.get("settings/invert colors"), False))
 			screen.power(_toggle(context.get("settings/screen on"), True))
 		except OSError:
-			forget(screen)
-			return FALLBACK
+			return lost(context, screen)
 
 		return SUCCESS

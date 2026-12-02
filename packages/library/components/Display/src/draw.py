@@ -1,6 +1,6 @@
 from henglosio.sdk import HIOAction, action, SUCCESS, FALLBACK
 
-from .oled import display, forget, number, parse_points, text, update, wiring
+from .oled import connect, lost, number, parse_points, text, update
 
 
 # Display / Draw — a shape: a pixel, a line, a rectangle, a circle, or any
@@ -51,12 +51,9 @@ class DrawAction(HIOAction):
 
 	async def execute(self, context):
 
-		wired = wiring(context, "draw")
-		if wired is None:
-			return FALLBACK
-		screen = display(wired)
+		screen = connect(context, "draw")
 		if screen is None:
-			return FALLBACK
+			return FALLBACK                 # connect() said why
 
 		fb = screen.fb
 		shape = text(context.get("draw/shape"), "rectangle")
@@ -73,25 +70,24 @@ class DrawAction(HIOAction):
 			width = int(number(context.get("draw/width"), 0))
 			height = int(number(context.get("draw/height"), 0))
 			if width <= 0 or height <= 0:
-				return FALLBACK
+				return self.fail("size", "Width and Height must be 1 px at least (%d x %d)" % (width, height))
 			(fb.fill_rect if fill else fb.rect)(x, y, width, height, color)
 		elif shape == "circle":
 			radius = int(number(context.get("draw/radius"), 0))
 			if radius <= 0:
-				return FALLBACK
+				return self.fail("size", "Radius must be 1 px at least (%d)" % radius)
 			_circle(fb, x, y, radius, color, fill)
 		elif shape == "polygon":
 			points = parse_points(text(context.get("draw/vertices"), ""))
 			if points is None:
-				return FALLBACK
+				return self.fail("vertices", "Vertices needs 3 x,y pairs at least, separated by spaces — e.g. 10,0 20,20 0,20")
 			screen.polygon(x, y, points, color, fill)
 		else:
-			return FALLBACK
+			return self.fail("shape", "Unknown Shape: " + shape)
 
 		if update(context, "draw"):
 			try:
 				screen.show()
 			except OSError:
-				forget(screen)
-				return FALLBACK
+				return lost(context, screen)
 		return SUCCESS

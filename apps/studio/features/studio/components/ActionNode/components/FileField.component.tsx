@@ -7,7 +7,7 @@ import { FileImage, FileUp, Loader2, Paperclip, X } from "lucide-react";
 import clsx from "clsx";
 import { getWorkflowFile, uploadWorkflowFile } from "@shared/api";
 import { WorkflowAtom } from "@/features/studio/store/workflow.store";
-import { decodePbm, drawPbm, imageToPbm, type Pbm } from "@/features/studio/lib/imageToPbm";
+import { animationToPbm, decodePbm, drawPbm, frameDelay, imageToPbm, type Pbm } from "@/features/studio/lib/imageToPbm";
 
 // What the hosting stores per file (WORKFLOW_FILE_MAX_BYTES).
 const MAX_BYTES = 64 * 1024;
@@ -47,10 +47,17 @@ export const FileField: React.FC<FileFieldProps> = ({ base, value, onChange }) =
 			let name = picked.name;
 			// An image becomes the bitmap the config wants — a .pbm is taken as is.
 			if (image && !picked.name.toLowerCase().endsWith(".pbm")) {
-				const { pbm, bytes } = await imageToPbm(picked, image.maxWidth, image.maxHeight);
+				const { pbm, bytes, dropped } = image.animated
+					? await animationToPbm(picked, image.maxWidth, image.maxHeight, maxSize)
+					: { ...await imageToPbm(picked, image.maxWidth, image.maxHeight), dropped: 0 };
 				data = new Blob([bytes as BlobPart], { type: "image/x-portable-bitmap" });
 				name = `${picked.name.replace(/\.[^.]+$/, "")}.pbm`;
 				if (pbm.width < 1 || pbm.height < 1) throw new Error("The image is empty");
+				if (dropped > 0) {
+					emitToast("success", `${picked.name}: ${pbm.frames} frames kept of ${pbm.frames + dropped}`, {
+						detail: `All of them don't fit ${kb(maxSize)} — 1 frame in ${Math.ceil((pbm.frames + dropped) / pbm.frames)} is kept, showing as long as the ones it stands for.`,
+					});
+				}
 			}
 			if (data.size > maxSize) throw new Error(`It's ${kb(data.size)} — at most ${kb(maxSize)} fit`);
 			onChange(await uploadWorkflowFile(workflowId, data, name));
@@ -95,7 +102,7 @@ export const FileField: React.FC<FileFieldProps> = ({ base, value, onChange }) =
 				>
 					{busy ? <Loader2 size={12} className="shrink-0 animate-spin text-fg-muted" /> : <FileUp size={12} className="shrink-0 text-fg-muted" />}
 					<Text variant="low" size="xs" className="truncate">
-						{busy ? "Attaching…" : image ? `Attach an image (fits ${image.maxWidth}×${image.maxHeight})` : "Attach a file"}
+						{busy ? "Attaching…" : image ? `Attach ${image.animated ? "a GIF" : "an image"} (fits ${image.maxWidth}×${image.maxHeight})` : "Attach a file"}
 					</Text>
 				</button>
 			)}
@@ -107,7 +114,8 @@ export const FileField: React.FC<FileFieldProps> = ({ base, value, onChange }) =
 
 };
 
-// The attached bitmap as the screen draws it: lit pixels on black.
+// The attached bitmap as the screen draws it: lit pixels on black — an
+// animation playing, with its own timing.
 const PbmPreview: React.FC<{ workflowId: string; file: IFileValueSchema }> = ({ workflowId, file }) => {
 
 	const canvas = useRef<HTMLCanvasElement>(null);
@@ -118,14 +126,30 @@ const PbmPreview: React.FC<{ workflowId: string; file: IFileValueSchema }> = ({ 
 	});
 
 	useEffect(() => {
-		if (canvas.current && pbm) drawPbm(canvas.current, pbm, pbm.width <= 64 ? 2 : 1, "#d8f3ff", "#05080a");
+		if (!canvas.current || !pbm) return;
+		const target = canvas.current;
+		const scale = pbm.width <= 64 ? 2 : 1;
+		let frame = 0;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const draw = () => {
+			drawPbm(target, pbm, scale, "#d8f3ff", "#05080a", frame);
+			if (pbm.frames < 2) return;
+			timer = setTimeout(() => {
+				frame = (frame + 1) % pbm.frames;
+				draw();
+			}, frameDelay(pbm, frame));
+		};
+		draw();
+		return () => clearTimeout(timer);
 	}, [pbm]);
 
 	if (!pbm) return null;
 	return (
 		<div className="flex flex-col gap-1">
 			<canvas ref={canvas} className="max-w-full rounded-sm border border-line-subtle [image-rendering:pixelated]" />
-			<Text variant="low" size="xs" className="tabular-nums">{pbm.width}×{pbm.height} px</Text>
+			<Text variant="low" size="xs" className="tabular-nums">
+				{pbm.width}×{pbm.height / pbm.frames} px{pbm.frames > 1 ? ` · ${pbm.frames} frames` : ""}
+			</Text>
 		</div>
 	);
 
