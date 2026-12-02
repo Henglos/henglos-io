@@ -25,15 +25,6 @@ runtime:
 # a limit; changing it on the board alone would cut the driver off.
 settings:
   # ── Memory ──────────────────────────────────────────────────────────────────
-  - key: MAX_CONTEXT_ENTRIES
-    displayName: Pipeline entries
-    description: Configs and outputs the run keeps for binds and ctx.get(). Once full, new values are dropped — raise it for workflows with many actions.
-    group: Memory
-    type: integer
-    default: 16
-    min: 4
-    max: 128
-
   - key: MAX_VARIABLES
     displayName: Variables
     description: Workflow variables the board holds at once. A Set past this goes out Fallback.

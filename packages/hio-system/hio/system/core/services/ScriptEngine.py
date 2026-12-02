@@ -1,4 +1,4 @@
-from .PacketCodec import CodeLink, Config, DataType, MAX_DATA_BUFFER, is_sized
+from .PacketCodec import CodeLink, Config
 from ..Context import convert
 
 
@@ -11,9 +11,10 @@ from ..Context import convert
 #
 # What it returns becomes the config's value as RESULT_TYPE — converted the
 # way a BIND's value is (Context.convert: only what loses nothing), or as the
-# type it is with AUTO. No return, an exception, a value that can't be
-# converted or one past MAX_DATA_BUFFER: the config is dropped, and lastError
-# says why.
+# type it is with AUTO — as big as the memory holds. No return, an exception
+# or a value that can't be converted: the config is dropped, and lastError
+# says why. The memory running out isn't swallowed: the action goes out
+# Fallback (error "memory").
 #
 # Compiling on the device costs RAM, so each distinct source is compiled once
 # and cached — a replayed program runs the same scripts over and over.
@@ -34,8 +35,8 @@ class ScriptEngine:
 			if value is None:
 				raise ValueError("the script returned nothing")
 			config = convert(code.config_id, value, code.result_type)
-			if is_sized(config.data_type) and len(config.data) > MAX_DATA_BUFFER:
-				raise ValueError("%d bytes — at most %d fit" % (len(config.data), MAX_DATA_BUFFER))
+		except MemoryError:
+			raise                           # the action goes out Fallback, error "memory"
 		except Exception as error:
 			self.lastError = repr(error)
 			return None

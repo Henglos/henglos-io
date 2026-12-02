@@ -7,6 +7,22 @@ from .stream import HIOStream
 SUCCESS = "success"
 FALLBACK = "fallback"
 
+# What every Fallback publishes: why — { "code": "no_file", "message":
+# "Animation file not found: /a.pbm" }. A code to branch on (a Switch), a
+# message for people. The runtime publishes one of its own when the action
+# goes out Fallback without (code "failed"), or raises ("exception").
+ERROR = "error"
+
+# A message is a sentence, not a dump: cut past this (a value travels whole).
+MESSAGE_MAX = 120
+
+
+def fail(context: HIOContext, code: str, message: str) -> str:
+	# Publishes why it fails and returns FALLBACK — for a helper that has the
+	# context but isn't the action:  return fail(context, "no_file", "…")
+	context.set(ERROR, {"code": code, "message": message[:MESSAGE_MAX]})
+	return FALLBACK
+
 
 class HIOAction:
 	# Base of every action. Subclass it, implement execute() and register the
@@ -43,9 +59,17 @@ class HIOAction:
 
 	async def execute(self, context: HIOContext) -> "str | None":
 		# Runs the action. Returns the output it ended on: SUCCESS (or None),
-		# FALLBACK, or the name of a custom output. Values published with
-		# context.set() go back to the host and to the next actions.
+		# the name of a custom output, or — when it can't do its job — what
+		# fail() returns. Values published with context.set() go back to the
+		# host and to the next actions.
 		raise NotImplementedError
+
+	def fail(self, code: str, message: str) -> str:
+		# Goes out Fallback saying why:
+		#   return self.fail("no_display", "No display answers at 0x3C")
+		# `code`: short, snake_case, stable — what a Switch compares. `message`:
+		# a sentence for people, with the value that was wrong.
+		return fail(self.context, code, message)
 
 	def batch(self, name: str) -> HIOStream:
 		# The STREAM config `name`, arriving in chunks while this runs:

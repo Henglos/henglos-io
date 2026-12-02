@@ -1,5 +1,5 @@
 # builtin/variables/Append.py — "variables/append": Value at the end of the
-# list Variable. Max Items keeps the newest; past MAX_DATA_BUFFER the oldest go.
+# list Variable. Max Items keeps the newest; without it, every one stays.
 
 import asyncio
 import json
@@ -46,15 +46,17 @@ def test_max_items_keeps_the_newest():
 	asyncio.run(go())
 
 
-def test_past_the_size_limit_the_oldest_go():
+def test_past_the_value_size_nothing_is_dropped():
+	# No cap but the memory: past MAX_DATA_BUFFER (what the wire carries in
+	# one value) the list keeps them all.
 	async def go():
 		async with Host() as host:
 			big = "x" * (MAX_DATA_BUFFER // 3)
 			for i in range(1, 6):
 				assert await _append(host, i, "history", text("append/value", "%d" % i + big)) == OutputId.SUCCESS
 			history = await _list(host, 9, "history")
-			assert history[-1].startswith("5") and len(json.dumps(history)) <= MAX_DATA_BUFFER
-			assert len(history) < 5
+			assert [item[0] for item in history] == ["1", "2", "3", "4", "5"]
+			assert len(json.dumps(history)) > MAX_DATA_BUFFER
 
 	asyncio.run(go())
 

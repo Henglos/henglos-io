@@ -70,6 +70,7 @@
 
 from ..interfaces.IPacket import IPacket
 from ..settings import setting
+from henglosio.sdk.core.identifier import generate_id
 
 
 STX = 0x02
@@ -88,6 +89,10 @@ MAX_CODE_BUFFER = setting("MAX_CODE_BUFFER", 192)                   # one CODE c
 MAX_CONFIGS_PER_COMMAND = setting("MAX_CONFIGS_PER_COMMAND", 15)
 MAX_OUTPUTS_PER_ACTION = setting("MAX_OUTPUTS_PER_ACTION", 4)
 MAX_FRAME_SIZE = HEADER_SIZE + MAX_PACKET_SIZE + 1
+
+# A RESPONSE's entry listing the values too big for it (see build_response) —
+# its name hashed as every wire id is, so the host knows it.
+OMITTED_ID = generate_id("response/omitted")
 
 # Room left for PAYLOAD once FRAME_TYPE + FRAME_ID and CRC16 are counted in LEN.
 MAX_PAYLOAD_SIZE = MAX_PACKET_SIZE - 3 - 2
@@ -391,21 +396,35 @@ class PacketCodec:
 
 	@staticmethod
 	def build_response(frame_id: int, command_id: int, id: int = 0, configs: "list[Config] | tuple[Config, ...] | None" = None) -> bytes:
-		# `frame_id` echoes the REQUEST being answered. Config entries that
-		# don't fit MAX_PAYLOAD_SIZE are dropped, not split.
+		# `frame_id` echoes the REQUEST being answered. A value that doesn't
+		# fit MAX_PAYLOAD_SIZE isn't sent — the board still has it, the next
+		# action reads it — but it's said: OMITTED_ID's entry lists each one
+		# left out, CONFIG_ID(16) + its size(32), so the studio shows "too
+		# large to show" instead of nothing. The values after it still go.
 
 		payload = bytearray()
 		payload.append(command_id)
 		put_u16(payload, id)
+		omitted = bytearray()
 
 		for config in configs or ():
 
-			if len(payload) + 4 + len(config.data) > MAX_PAYLOAD_SIZE:
-				break
+			size = len(config.data)
+			# Room kept for the list of those left out, this one's entry included.
+			listed = 4 + len(omitted) + 6 if omitted else 0
+			if len(payload) + 4 + size + listed <= MAX_PAYLOAD_SIZE:
+				put_u16(payload, config.config_id)
+				put_u16(payload, size)
+				payload.extend(config.data)
+			elif len(payload) + 4 + len(omitted) + 6 <= MAX_PAYLOAD_SIZE:
+				put_u16(omitted, config.config_id)
+				put_u16(omitted, size & 0xFFFF)
+				put_u16(omitted, size >> 16)
 
-			put_u16(payload, config.config_id)
-			put_u16(payload, len(config.data))
-			payload.extend(config.data)
+		if omitted:
+			put_u16(payload, OMITTED_ID)
+			put_u16(payload, len(omitted))
+			payload.extend(omitted)
 
 		return PacketCodec.build_frame(FrameType.RESPONSE, frame_id, payload)
 

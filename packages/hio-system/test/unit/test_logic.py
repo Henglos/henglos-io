@@ -46,7 +46,7 @@ def test_a_logic_operand_from_code_keeps_the_type_it_was_returned_as():
 	from hio.system.core.services.ScriptEngine import ScriptEngine
 
 	engine = ScriptEngine(4)
-	context = ScriptContext(PipelineContext(4), GlobalVariables(0))
+	context = ScriptContext(PipelineContext(), GlobalVariables(0))
 	typed = lambda source: engine.evaluate(CodeLink(generate_id("if/value"), DataType.AUTO, source), context)
 
 	assert (typed(b"return 200").data_type, struct.unpack("<i", typed(b"return 200").data)[0]) == (DataType.INTEGER, 200)

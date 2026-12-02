@@ -16,9 +16,6 @@ class IConfig:
 	# before the stream fails with TIMEOUT.
 	STREAM_TIMEOUT_MS: int
 
-	# Values shared between the actions of a run (PipelineContext).
-	MAX_CONTEXT_ENTRIES: int
-
 	# Workflow variables held at once (GlobalVariables) — kept across loops.
 	MAX_VARIABLES: int
 

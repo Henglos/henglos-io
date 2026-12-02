@@ -29,7 +29,7 @@ def _runtime_source():
 
 def test_every_setting_is_read_with_its_default():
 	declared = _settings()
-	assert len(declared) >= 12, "manifest.yaml declares fewer settings than expected"
+	assert len(declared) >= 11, "manifest.yaml declares fewer settings than expected"
 	source = _runtime_source()
 	for setting in declared:
 		key, default = setting["key"], setting["default"]

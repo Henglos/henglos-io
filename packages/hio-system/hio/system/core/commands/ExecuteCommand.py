@@ -1,7 +1,7 @@
 from henglosio.sdk.core import registry
-from henglosio.sdk.core.action import HIOAction, SUCCESS, FALLBACK
+from henglosio.sdk.core.action import HIOAction, SUCCESS, FALLBACK, ERROR, MESSAGE_MAX
 from henglosio.sdk.core.identifier import generate_id
-from ..Context import ActionContext, ScriptContext, PipelineContext, ConversionError, coerce, decode_value, lookup
+from ..Context import ActionContext, ScriptContext, PipelineContext, ConversionError, coerce, decode_value, encode_value, lookup
 from ..GlobalVariables import GlobalVariables
 from .. import memory
 from .. import builtin            # registers the built-in actions (Variables)
@@ -41,6 +41,31 @@ def _output_id(result) -> int:
 	return OutputId.FALLBACK
 
 
+# Every Fallback publishes "error" — { code, message } (see the sdk's fail()):
+# what the action said, or one of these when it said nothing.
+_ERROR_ID = generate_id(ERROR)
+
+
+
+# What a Fallback says when the board's memory ran out — an action's values,
+# or the configs it was handed, didn't fit.
+_OUT_OF_MEMORY = "The board ran out of memory — pick less, or read big data from a file"
+
+
+def _error(code: str, message: str):
+	return encode_value(_ERROR_ID, {"code": code, "message": message[:MESSAGE_MAX]})
+
+
+def _with_error(results, code: str, message: str) -> list:
+	# `results` with an "error" — the one already there, or this one.
+	results = list(results or ())
+	for result in results:
+		if result.config_id == _ERROR_ID:
+			return results
+	results.append(_error(code, message))
+	return results
+
+
 def _next_instance(outputs, output_id: int) -> int:
 	# INSTANCE_ID of the node wired to `output_id`, 0 when none is.
 	for output in outputs:
@@ -55,9 +80,9 @@ class Branch:
 	# its own, so the stored program can run Start's and the triggers'
 	# branches at the same time (MainTask) — the variables are what they share.
 
-	def __init__(self, max_entries: int) -> None:
+	def __init__(self) -> None:
 		# What its actions publish, shared down the branch (BINDs read it).
-		self.context = PipelineContext(max_entries)
+		self.context = PipelineContext()
 
 		# INSTANCE_ID the next EXECUTE must carry, from the output the last
 		# action ended on. ACTION_ID alone isn't enough to sequence a replay:
@@ -87,7 +112,6 @@ class ExecuteCommand(ICommand):
 
 		# The workflow's variables (kept across loops and shared by every
 		# branch) and the scripts of CODE configs.
-		self._max_entries = config.MAX_CONTEXT_ENTRIES
 		self._variables = GlobalVariables(config.MAX_VARIABLES)
 		self._scripts = ScriptEngine(config.MAX_SCRIPT_CACHE)
 
@@ -102,7 +126,7 @@ class ExecuteCommand(ICommand):
 		# The branch commands run in: `main` — the host's, one at a time —
 		# unless the stored program's playback picked another (use()), running
 		# Start's and the triggers' branches side by side.
-		self.main = Branch(self._max_entries)
+		self.main = Branch()
 		self._current = self.main
 
 	# --- the branch being run (see Branch)
@@ -130,7 +154,7 @@ class ExecuteCommand(ICommand):
 
 	def branch(self) -> "Branch":
 		# A new branch for the playback to run side by side with the others.
-		return Branch(self._max_entries)
+		return Branch()
 
 	def use(self, branch: "Branch | None") -> None:
 		# The branch the next command runs in — None: the host's. Only until
@@ -193,7 +217,7 @@ class ExecuteCommand(ICommand):
 
 		if packet.streams and (channel is None or lease is None):
 			debug(transport, DebugLevel.ERROR, "[Execute] frameId=0x%04x streams need a live channel" % packet.frame_id)
-			respond(transport, packet.frame_id, command_id, OutputId.FALLBACK)
+			self._fall_back(packet, transport, command_id, sequence, "no_stream", "Its streamed data can only come from the studio, live")
 			return
 
 		# Configs the action reads that this node may leave empty: dropped first,
@@ -206,7 +230,7 @@ class ExecuteCommand(ICommand):
 		if context.failed:
 			if packet.streams:
 				lease.release()
-			self._fall_back(packet, transport, command_id, sequence)
+			self._fall_back(packet, transport, command_id, sequence, context.failed_code, context.failed)
 			return
 
 		# Everything _run needs is copied out of the packet by now — its
@@ -221,11 +245,13 @@ class ExecuteCommand(ICommand):
 
 	def set_context(self, configs) -> bool:
 		# CONTEXT_SET: values written straight into the pipeline, as if an
-		# action had published them. False when some didn't fit.
-		stored = True
-		for config in configs:
-			stored = self._context.merge(config) and stored
-		return stored
+		# action had published them. False when the memory ran out.
+		try:
+			for config in configs:
+				self._context.merge(config)
+		except MemoryError:
+			return False
+		return True
 
 	def forget(self, action_id: int) -> None:
 		# Drops the cached instance, e.g. once its component is removed.
@@ -386,7 +412,7 @@ class ExecuteCommand(ICommand):
 			pipeline.remove(config_id)
 		context = self._prepare(packet, transport, None)
 		if context.failed:
-			self._fall_back(packet, transport, command_id, sequence)
+			self._fall_back(packet, transport, command_id, sequence, context.failed_code, context.failed)
 			return
 
 		def read(config_id: int):
@@ -432,6 +458,16 @@ class ExecuteCommand(ICommand):
 		# actions published, running CODE scripts) into the pipeline — copied, since the packet's
 		# values are views into the frame buffer — and opens its streams.
 
+		try:
+			return self._resolve(packet, transport, channel)
+		except MemoryError:
+			memory.collect()
+			context = ActionContext(self._context, {}, self._variables)
+			context.failed = _OUT_OF_MEMORY
+			context.failed_code = "memory"
+			return context
+
+	def _resolve(self, packet: ExecutePacket, transport: "ITransport | None", channel: "TransportChannel | None") -> ActionContext:
 		pipeline = self._context
 		passes = False
 
@@ -439,19 +475,22 @@ class ExecuteCommand(ICommand):
 			if config.config_id == _PASS_CONTEXT_ID:
 				passes = True
 				continue
-			if not pipeline.merge(config):
-				debug(transport, DebugLevel.WARN, "[Execute] configId=0x%04x dropped: the pipeline is full" % config.config_id)
+			pipeline.merge(config)
 
 		# What a BIND or a VARIABLE brings is converted to what the action wants
 		# (EXPECTED_TYPE). One that can't be: the action doesn't run, it goes out
 		# Fallback — and the studio is told which config, on which node, and why.
-		failed = False
+		# `failed`: the first one's reason (its "error" message), "" when none.
+		failed = ""
 
 		def converted(config: Config, expected: int) -> "Config | None":
+			nonlocal failed
 			try:
 				return coerce(config, expected)
 			except ConversionError as error:
 				debug(transport, DebugLevel.ERROR, "[Convert] instanceId=0x%04x configId=0x%04x %s" % (packet.instance_id, config.config_id, error))
+				if not failed:
+					failed = "A bound value doesn't fit its setting (0x%04x): %s" % (config.config_id, error)
 				return None
 
 		for bind in packet.binds:
@@ -461,7 +500,6 @@ class ExecuteCommand(ICommand):
 				continue
 			config = converted(Config(bind.config_id, source.data_type, source.data), bind.expected_type)
 			if config is None:
-				failed = True
 				continue
 			pipeline.merge(config)
 
@@ -473,7 +511,6 @@ class ExecuteCommand(ICommand):
 				continue
 			config = converted(Config(link.config_id, value.data_type, value.data), link.expected_type)
 			if config is None:
-				failed = True
 				continue
 			pipeline.merge(config)
 
@@ -497,11 +534,16 @@ class ExecuteCommand(ICommand):
 		context.failed = failed
 		return context
 
-	def _fall_back(self, packet: "ExecutePacket | RunPacket", transport: "ITransport | None", command_id: int, sequence: bool) -> None:
-		# The action can't run — a config's value couldn't be converted: out Fallback.
+	def _fall_back(self, packet: "ExecutePacket | RunPacket", transport: "ITransport | None", command_id: int, sequence: bool, code: str, message: str) -> None:
+		# The action can't run (a config's value couldn't be converted): out
+		# Fallback, with its "error" — what the next action is handed too.
+		results = [_error(code, message)]
 		if sequence:
+			pipeline = self._context
+			pipeline.clear()
+			pipeline.merge(results[0])
 			self._advance(_next_instance(packet.outputs, OutputId.FALLBACK))
-		respond(transport, packet.frame_id, command_id, OutputId.FALLBACK)
+		respond(transport, packet.frame_id, command_id, OutputId.FALLBACK, results)
 
 	def _hand_on(self, context: ActionContext, results) -> None:
 		# What the next action of the branch gets: everything as it is (Pass
@@ -517,6 +559,7 @@ class ExecuteCommand(ICommand):
 	async def _run(self, action: HIOAction, context: ActionContext, transport: "ITransport | None", frame_id: int, outputs, command_id: int = CommandId.EXECUTE, sequence: bool = True) -> None:
 
 		output_id = OutputId.FALLBACK
+		raised = None
 
 		# While the action waits, other branches (and the host's commands) run
 		# — in their own branch: this one's back once it's done.
@@ -529,6 +572,7 @@ class ExecuteCommand(ICommand):
 			memory.collect()
 			output_id = _output_id(await action.execute(context))
 		except Exception as error:
+			raised = error
 			debug(transport, DebugLevel.ERROR, "[Execute] frameId=0x%04x failed: %r" % (frame_id, error))
 		finally:
 			self._current = branch
@@ -537,7 +581,20 @@ class ExecuteCommand(ICommand):
 			for stream in context.streams():
 				stream.close()
 
+		results = context.results
+		if output_id == OutputId.FALLBACK:
+			# Every Fallback says why: the action's own "error", or ours.
+			if isinstance(raised, MemoryError):
+				memory.collect()
+				results = _with_error(results, "memory", _OUT_OF_MEMORY)
+			elif raised is not None:
+				results = _with_error(results, "exception", repr(raised))
+			else:
+				results = _with_error(results, "failed", "It went out Fallback without saying why")
+			if sequence and results is not context.results and len(results) > len(context.results):
+				# Ours isn't in the pipeline yet (the action's own went in with set()).
+				self._context.merge(results[-1])
 		if sequence:
-			self._hand_on(context, context.results)
+			self._hand_on(context, results)
 			self._advance(_next_instance(outputs, output_id))
-		respond(transport, frame_id, command_id, output_id, context.results)
+		respond(transport, frame_id, command_id, output_id, results)

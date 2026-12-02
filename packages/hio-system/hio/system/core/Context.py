@@ -242,22 +242,19 @@ class PipelineContext:
 	# Values shared between the actions of a run, by CONFIG_ID — each action's
 	# own configs and whatever it published, read back by later actions and by
 	# BIND configs. Same role as the C++ Core::Context. Every value is copied
-	# in: nothing here may point into a frame buffer.
+	# in: nothing here may point into a frame buffer. No cap on how many or
+	# how big: it holds what the memory does — past that, MemoryError (the
+	# action goes out Fallback, error "memory").
 
-	def __init__(self, max_entries: int) -> None:
+	def __init__(self) -> None:
 		self._values = {}
-		self._max_entries = max_entries
 
 	def find(self, config_id: int) -> "Config | None":
 		return self._values.get(config_id)
 
-	def merge(self, config: Config) -> bool:
-		# Replaces an existing value, or adds a new one while there's room.
-		# False when it didn't fit.
-		if config.config_id not in self._values and len(self._values) >= self._max_entries:
-			return False
+	def merge(self, config: Config) -> None:
+		# Replaces an existing value, or adds a new one.
 		self._values[config.config_id] = Config(config.config_id, config.data_type, bytes(config.data))
-		return True
 
 	def remove(self, config_id: int) -> bool:
 		return self._values.pop(config_id, None) is not None
@@ -314,8 +311,11 @@ class ActionContext(HIOContext):
 		# Pass Context: the next action gets what this one was handed too, not
 		# only what it published (set by ExecuteCommand from its EXECUTE).
 		self.passes = False
-		# A config's value couldn't be converted to its type: the action doesn't run.
-		self.failed = False
+		# A config's value couldn't be converted to its type: the action doesn't
+		# run. Why ("" when it can) — its Fallback's "error" message — and its
+		# code: "conversion", or "memory" when they didn't fit in it.
+		self.failed = ""
+		self.failed_code = "conversion"
 
 	def get(self, name: str):
 		return lookup(self._pipeline, self._variables, name)

@@ -48,7 +48,7 @@ export const VariablesComponentSchema: IComponentSchema = {
 		// List / object variables.
 		{
 			displayName: "Append",
-			description: "Adds an item to the end of a list variable — a reading to a history, say. Max Items keeps only the newest; past the board's value size the oldest go too.",
+			description: "Adds an item to the end of a list variable — a reading to a history, say. Max Items keeps only the newest — without it, the list grows as far as the board's memory goes.",
 			script: "",
 			configurations: [
 				{ displayName: "Variable", description: "The list variable to add to.", type: "variable", required: true },
@@ -61,7 +61,7 @@ export const VariablesComponentSchema: IComponentSchema = {
 				},
 				{
 					displayName: "Max Items",
-					description: "How many it keeps — the oldest go first. Empty: as many as fit.",
+					description: "How many it keeps — the oldest go first. Empty: all of them, as far as the memory goes.",
 					type: "integer",
 					placeholder: "e.g. 20",
 					patterns: [{ name: "Min", value: 1 }],
