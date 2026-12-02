@@ -1,5 +1,5 @@
 import { Text } from "@henglosio/ui";
-import { isLogicComponent } from "@henglosio/workflow";
+import { getActionOutputSchema, isLogicComponent } from "@henglosio/workflow";
 import type { IActionRuntime, IComponentRuntime } from "@henglosio/workflow";
 import { useActionResult } from "@/features/studio/hooks/useActionResult";
 import { OutputValue } from "@/features/studio/components/ActionNode/components/OutputValue.component";
@@ -44,7 +44,7 @@ const UpstreamCard: React.FC<{ component: IComponentRuntime; action: IActionRunt
 				<Text variant="low" size="xs">{isLogicComponent(component) ? "Logic" : component.alias}</Text>
 			</div>
 			<div className="flex flex-col">
-				{(action.base.outputSchema ?? []).map(output => (
+				{getActionOutputSchema(action).map(output => (
 					<div key={output.name} className="flex flex-col">
 						<OutputRow actionId={action.id} output={output} />
 						{valueOf(output.name) && <OutputValue value={valueOf(output.name)!} source={{ actionId: action.id, outputName: output.name }} />}

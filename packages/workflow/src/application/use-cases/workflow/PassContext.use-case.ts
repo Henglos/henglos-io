@@ -3,6 +3,7 @@ import type { IActionRuntime } from "../../../domain/entities/IAction.runtime.js
 import { isLogicComponent } from "../../../domain/value-objects/LogicComponent.js";
 import { isVariablesComponent } from "../../../domain/value-objects/VariablesComponent.js";
 import { generateId } from "../../../utils/identifier.js";
+import { getActionOutputSchema } from "./ActionOutputSchema.js";
 
 // Pass context: what an action hands the next one. By default only what it
 // published (its outputs); with Pass Context on, also everything it was handed
@@ -67,7 +68,7 @@ export function outputReaches(workflow: IWorkflowRuntime, actionId: string, outp
 	const name = outputName.toLowerCase();
 	const sources = contextSourcesOf(workflow, actionId);
 	const actions = [workflow.start, ...workflow.board.actions, ...workflow.components.flatMap(component => component.actions)];
-	return actions.some(action => sources.has(action.id) && (action.base.outputSchema ?? []).some(output => output.name.toLowerCase() === name));
+	return actions.some(action => sources.has(action.id) && getActionOutputSchema(action).some(output => output.name.toLowerCase() === name));
 }
 
 // Absent when it's the action's default — same as notes and disabled.

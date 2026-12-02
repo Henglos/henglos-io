@@ -1,4 +1,4 @@
-import { contextSourcesOf } from "@henglosio/workflow";
+import { contextSourcesOf, getActionOutputSchema } from "@henglosio/workflow";
 import type { IActionRuntime, IWorkflowRuntime } from "@henglosio/workflow";
 
 export type CodeContextName = {
@@ -50,7 +50,7 @@ export const codeContextNames = (workflow: IWorkflowRuntime, actionId: string, c
 	const outputs = new Map<string, CodeContextName>();
 	for (const action of actions) {
 		if (!upstream.has(action.id)) continue;
-		for (const output of action.base.outputSchema ?? []) {
+		for (const output of getActionOutputSchema(action)) {
 			const name = output.name.toLowerCase();
 			if (!outputs.has(name)) {
 				outputs.set(name, { name, detail: `${action.alias} · ${output.type}`, kind: "output" });

@@ -8,6 +8,7 @@ import { Color } from "../../../domain/value-objects/Color.js";
 import { ConfigurationParser } from "../../services/ConfigurationParser.service.js";
 import { resolveWorkflowAction, computeWireActionId, computeWireInstanceId } from "./ResolveWorkflowAction.js";
 import { computeWireOutputId, getActionOutputs } from "./ResolveNextAction.use-case.js";
+import { getActionOutputSchema } from "./ActionOutputSchema.js";
 import { generateId } from "../../../utils/identifier.js";
 import { computeWireVariableId } from "./WorkflowVariables.js";
 import { protocolLimits } from "../../../domain/value-objects/ProtocolLimits.js";
@@ -247,7 +248,7 @@ function resolveBindSourceId(workflow: IWorkflowRuntime, binding: IBindingSchema
 	// action declares at all is dropped.
 	const name = binding.outputName.toLowerCase();
 	const declared = [workflow.start, ...workflow.board.actions, ...workflow.components.flatMap(component => component.actions)]
-		.some(action => (action.base.outputSchema ?? []).some(output => output.name.toLowerCase() === name));
+		.some(action => getActionOutputSchema(action).some(output => output.name.toLowerCase() === name));
 	if (!declared) {
 		return undefined;
 	}

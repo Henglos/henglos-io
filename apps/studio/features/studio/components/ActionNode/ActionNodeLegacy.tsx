@@ -7,7 +7,7 @@ import { DebugBadges, debugCardClass, debugRootClass, useDebugMark } from "../No
 import { Eye, EyeOff, GitBranch, GripVertical, Info, Loader2, Play, Repeat, Split, Trash, X } from "lucide-react";
 import { Button, Tabs, Text, Textarea, Tooltip } from "@henglosio/ui";
 import { useAtom, useSetAtom } from "jotai";
-import { actionPassesContext, getActionOutputs, isLogicComponent, isTriggerAction, RemoveActionFromWorkflowComponent, shapeLabel } from "@henglosio/workflow";
+import { actionPassesContext, getActionOutputs, getActionOutputSchema, isLogicComponent, isTriggerAction, RemoveActionFromWorkflowComponent, shapeLabel } from "@henglosio/workflow";
 import type { IConfigurationRuntime } from "@henglosio/workflow";
 import clsx from "clsx";
 import { mergeConfigurations } from "./lib/mergeConfigurations";
@@ -108,7 +108,7 @@ export const ActionNodeLegacy = ({ id, data, selected }: NodeProps<Node<ActionNo
 	const visibleConfigurations = actionConfigurations.filter(c => isConfigVisible(c, actionConfigurations));
 	const basicConfigurations = visibleConfigurations.filter(c => !c.base.advanced);
 	const advancedConfigurations = visibleConfigurations.filter(c => c.base.advanced);
-	const outputSchema = action.base.outputSchema ?? [];
+	const outputSchema = getActionOutputSchema(action);
 	// Advanced › Pass Context — not on a trigger (nothing before it to pass on).
 	const canPassContext = !!workflow && !isTriggerAction(action);
 	const passContext = !!workflow && actionPassesContext(workflow.data, action.id);

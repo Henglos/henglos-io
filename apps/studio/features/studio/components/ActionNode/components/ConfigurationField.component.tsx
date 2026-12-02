@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { Badge, Button, Dropdown, Input, Select, Switch, Text, ToggleGroup, Tooltip } from "@henglosio/ui";
-import { ConfigurationParser, contextSourcesOf, emptyShapeValue, outputReaches, isJsonShape, isShapeCompatible, isVariablesComponent, resolveWorkflowAction } from "@henglosio/workflow";
+import { ConfigurationParser, contextSourcesOf, getActionOutputSchema, emptyShapeValue, outputReaches, isJsonShape, isShapeCompatible, isVariablesComponent, resolveWorkflowAction } from "@henglosio/workflow";
 import type { IAnyValueKindSchema, IAnyValueSchema, IAssignmentCollectionValueSchema, IFilterValueSchema, IBoardRuntime, IComponentRuntime, IConfigurationRuntime, IConfigurationSchema, IConnectionRuntime, ICredentialValueSchema, IFileValueSchema, IOptionEntrySchema, IOptionValueSchema, IPinSchema, IShape, IVariableRuntime, IWorkflowRuntime } from "@henglosio/workflow";
 import { FileField } from "./FileField.component";
 import { CredentialField } from "./CredentialField.component";
@@ -48,9 +48,10 @@ const configShape = (base: IConfigurationSchema): IShape | null =>
 	: null;
 
 /** The declared type of an action's output, when it declares one. */
-const outputTypeOf = (workflow: IWorkflowRuntime | undefined, actionId: string, outputName: string) =>
-	workflow ? resolveWorkflowAction(workflow, actionId)?.action.base.outputSchema
-		?.find(output => output.name.toLowerCase() === outputName.toLowerCase())?.type : undefined;
+const outputTypeOf = (workflow: IWorkflowRuntime | undefined, actionId: string, outputName: string) => {
+	const found = workflow ? resolveWorkflowAction(workflow, actionId)?.action : undefined;
+	return found ? getActionOutputSchema(found).find(output => output.name.toLowerCase() === outputName.toLowerCase())?.type : undefined;
+};
 
 type ConfigurationFieldProps = {
 	configuration: IConfigurationRuntime;

@@ -12,7 +12,7 @@ import {
 	useReactFlow,
 } from "@xyflow/react";
 import { Text } from "@henglosio/ui";
-import { getActionOutputs, isLogicComponent, isTriggerAction, shapeLabel, type IWorkflowRuntime } from "@henglosio/workflow";
+import { getActionOutputs, getActionOutputSchema, isLogicComponent, isTriggerAction, shapeLabel, type IWorkflowRuntime } from "@henglosio/workflow";
 import { EyeOff, Flag, Maximize, Minus, Plus, Radio, X } from "lucide-react";
 import clsx from "clsx";
 import "@xyflow/react/dist/style.css";
@@ -207,7 +207,7 @@ function NodeDetails({ node, onClose }: { node: CanvasNode; onClose: () => void 
 	const outputs = isAction ? getActionOutputs(action) : action.outputs;
 	const trigger = isAction && isTriggerAction(action);
 	const logic = isAction && isLogicComponent(component);
-	const published = action.base.outputSchema ?? [];
+	const published = getActionOutputSchema(action);
 
 	return (
 		<aside className="absolute right-3 top-3 bottom-3 z-10 flex w-80 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-lg border border-line bg-raised shadow-[0_8px_32px_rgb(0_0_0/0.35)]">

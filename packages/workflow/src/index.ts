@@ -112,6 +112,7 @@ export * from "./application/use-cases/workflow/UpdateActionConfiguration.use-ca
 export * from "./application/use-cases/workflow/GenerateExecuteCommand.use-case.js";
 export * from "./application/use-cases/workflow/ResolveWorkflowAction.js";
 export * from "./application/use-cases/workflow/ResolveNextAction.use-case.js";
+export * from "./application/use-cases/workflow/ActionOutputSchema.js";
 export * from "./application/use-cases/workflow/ResolveRecordSequence.use-case.js";
 export * from "./application/use-cases/workflow/WorkflowEntries.js";
 

@@ -1,7 +1,7 @@
 import { Fragment, useEffect } from "react";
 import { useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
 import { Text } from "@henglosio/ui";
-import { getActionOutputs, isLogicComponent, isTriggerAction, missingCapabilities, nodeCapabilities, type IConfigurationRuntime } from "@henglosio/workflow";
+import { getActionOutputs, getActionOutputSchema, isLogicComponent, isTriggerAction, missingCapabilities, nodeCapabilities, type IConfigurationRuntime } from "@henglosio/workflow";
 import clsx from "clsx";
 import { AlertCircle, CircleSlash, EyeOff, Radio } from "lucide-react";
 import { CardPort, CardPorts, cardShapeClass, TriggerMark, TriggerTag } from "./NodePorts";
@@ -45,7 +45,7 @@ export const ActionNode = ({ id, data, selected }: NodeProps<Node<ActionNodeData
 	const inputs = trigger ? [] : action.inputs.length > 0 ? action.inputs : [DEFAULT_INPUT];
 	// Always ends with the "fallback" handle (red) — derived, not stored.
 	const outputs = getActionOutputs(action);
-	const outputSchema = action.base.outputSchema ?? [];
+	const outputSchema = getActionOutputSchema(action);
 	const locked = !!canvas.readOnly;
 	const rows = Math.max(inputs.length, outputs.length);
 

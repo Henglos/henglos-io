@@ -37,6 +37,21 @@ export const ActionSchema = zod.object({
 		namePrefix: zod.string().default("Output"),
 	}).optional(),
 
+	// Values it publishes that come from a list config's rows — one per row,
+	// named by its `nameField` (HTTP's Pick: { path, name } each). They join
+	// outputSchema wherever an action's values are listed (binding, the
+	// inspector — see getActionOutputSchema); the board publishes each under
+	// that name, lowercased. A row whose name isn't one (letters, digits and _,
+	// not starting with a digit), or is taken, is left out — on the board too.
+	dynamicOutputSchema: zod.object({
+		// The list config, by its name (or displayName).
+		property: zod.string().min(1),
+		nameField: zod.string().min(1),
+		// Where the row's value comes from (Pick's path): shown with it, and a
+		// row without a name gets one from it (sourceName: main.temp → main_temp).
+		sourceField: zod.string().optional(),
+	}).optional(),
+
 	configurations: zod.array(ConfigurationSchema).optional(),
 
 	// Path (relative to the component package's root) to this

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useAtom, useSetAtom } from "jotai";
-import { RemoveActionFromWorkflowComponent, actionPassesContext, isTriggerAction } from "@henglosio/workflow";
+import { RemoveActionFromWorkflowComponent, actionPassesContext, getActionOutputSchema, isTriggerAction } from "@henglosio/workflow";
 import type { IActionRuntime, IComponentRuntime, IConfigurationRuntime } from "@henglosio/workflow";
 import { WorkflowAtom } from "@/features/studio/store/workflow.store";
 import { WorkspaceSelectionAtom } from "@/features/studio/store/canvas.store";
@@ -36,7 +36,7 @@ export function useInspector(component: IComponentRuntime, action: IActionRuntim
 	const visible = configurations.filter(configuration => isConfigVisible(configuration, configurations));
 	const basic = visible.filter(configuration => !configuration.base.advanced);
 	const advanced = visible.filter(configuration => configuration.base.advanced);
-	const outputSchema = action.base.outputSchema ?? [];
+	const outputSchema = getActionOutputSchema(action);
 	// Values the action published that no output declares.
 	const undeclared = shown?.values.filter(value => !outputSchema.some(output => output.name === value.name)) ?? [];
 	const disabled = !!action.disabled;
@@ -46,7 +46,7 @@ export function useInspector(component: IComponentRuntime, action: IActionRuntim
 		if (!workflow) return [];
 		const before = upstreamOf(workflow.data, action.id);
 		return workflow.data.components.flatMap(found => found.actions
-			.filter(candidate => before.has(candidate.id) && (candidate.base.outputSchema ?? []).length > 0)
+			.filter(candidate => before.has(candidate.id) && getActionOutputSchema(candidate).length > 0)
 			.map(candidate => ({ component: found, action: candidate })));
 	}, [workflow, action.id]);
 
