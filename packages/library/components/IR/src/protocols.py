@@ -66,15 +66,16 @@ def nec_repeat():
 	return [9000, 2250, _BIT_MARK]
 
 
-def nec_decode(timings):
-	# (address, command, repeat) — None when it isn't NEC.
-	if len(timings) < 3 or not near(timings[0], 9000):
+def nec_decode(timings, at: int = 0):
+	# (address, command, repeat, timings used) of the frame from timings[at]
+	# on — None when it isn't NEC, or not all of it came in yet.
+	if len(timings) - at < 3 or not near(timings[at], 9000):
 		return None
-	if near(timings[1], 2250):
-		return (None, None, True)
-	if not near(timings[1], 4500):
+	if near(timings[at + 1], 2250):
+		return (None, None, True, 3)
+	if not near(timings[at + 1], 4500):
 		return None
-	value = _read_bits(timings, 2, 32)
+	value = _read_bits(timings, at + 2, 32)
 	if value is None:
 		return None
 	low, high = value & 0xFF, (value >> 8) & 0xFF
@@ -82,7 +83,8 @@ def nec_decode(timings):
 	if command ^ check != 0xFF:
 		return None
 	address = low if low ^ high == 0xFF else low | (high << 8)
-	return (address, command, False)
+	# The leader and the bits — the closing mark isn't waited for.
+	return (address, command, False, 66)
 
 
 # ── Samsung ──────────────────────────────────────────────────────────────────
@@ -98,16 +100,16 @@ def samsung_encode(address: int, command: int):
 	return [4500, 4500] + _bits(address | (address << 8) | (command << 16) | ((command ^ 0xFF) << 24), 32) + [_BIT_MARK]
 
 
-def samsung_decode(timings):
-	if len(timings) < 66 or not near(timings[0], 4500) or not near(timings[1], 4500):
+def samsung_decode(timings, at: int = 0):
+	if len(timings) - at < 66 or not near(timings[at], 4500) or not near(timings[at + 1], 4500):
 		return None
-	value = _read_bits(timings, 2, 32)
+	value = _read_bits(timings, at + 2, 32)
 	if value is None:
 		return None
 	command, check = (value >> 16) & 0xFF, (value >> 24) & 0xFF
 	if command ^ check != 0xFF:
 		return None
-	return (value & 0xFF, command, False)
+	return (value & 0xFF, command, False, 66)
 
 
 # Protocol -> (encode, decode, the frame's period in ms, its held-button repeat:
@@ -118,10 +120,11 @@ PROTOCOLS = {
 }
 
 
-def decode(timings):
-	# (protocol, address, command, repeat) of what was received — None when no protocol knows it.
+def decode(timings, at: int = 0):
+	# (protocol, address, command, repeat, timings used) of the frame that
+	# starts at timings[at] — None when no protocol knows it (yet).
 	for name, (_, decoder, _, _) in PROTOCOLS.items():
-		found = decoder(timings)
+		found = decoder(timings, at)
 		if found is not None:
 			return (name,) + found
 	return None

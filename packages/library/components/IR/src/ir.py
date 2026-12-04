@@ -11,37 +11,49 @@ from .protocols import PROTOCOLS, decode
 # listen with (VS1838B, TSOP38238 and the like: 3 pins, output low while it
 # sees the 38 kHz carrier).
 #
-# Receiving: an interrupt notes when each edge came (nothing else — it can't
-# allocate), and once the line has been quiet for a moment the gaps between
-# edges are the frame's timings, decoded by protocols.py.
+# Receiving: an interrupt notes when each edge came, in a ring (nothing else
+# — it can't allocate, and never stops: the newest edges overwrite the
+# oldest). Polling turns the new edges into the gaps between them — timings —
+# and looks for a frame anywhere in them: decoded by protocols.py as soon as
+# its last bit is in, whatever noise came before or after it.
 #
 # Sending: the ESP32's RMT makes the carrier and the timings in hardware —
 # exact; where it isn't there, PWM for the carrier, switched on and off in
 # time by the CPU.
 
 CARRIER_HZ = 38000
-# A frame is over once the line has been quiet this long (the longest gap
-# inside one is 4.5 ms).
-_FRAME_GAP_US = 10000
-# Edges kept per frame — a 32-bit frame has 68.
-_MAX_EDGES = 200
+# Edges the ring holds — a 32-bit frame has 68: a few frames, the noise
+# between them included, wait there between two polls.
+_RING = 256
+_SLOT = _RING - 1
+# Slots left alone when the ring is (nearly) full: the interrupt may be
+# writing them while they're read.
+_MARGIN = 16
+# Edge counts wrap here: a small int, never allocated by the interrupt.
+_WRAP = 0x3FFFFFFF
+# Timings kept while no frame is in them: enough for a frame half-way in.
+_KEEP = 66
 
 
 class Receiver:
 
 	def __init__(self, pin: int) -> None:
-		self._edges = array("i", [0] * _MAX_EDGES)
-		self._count = array("i", [0])
+		self._edges = array("i", [0] * _RING)
+		# Edges the interrupt wrote so far (wrapping) — slot head & _SLOT is next.
+		self._head = array("i", [0])
+		self._tail = 0              # edges read so far, as _head counts them
+		self._prev = None           # when the last edge read came, in µs
+		self._timings = []          # gaps between the edges read, not decoded yet
+		self._fresh = False         # whether _timings changed since the last look
 		self._pin = Pin(pin, Pin.IN)
 		# The last code decoded — what a held button's repeat frames repeat.
 		self.last = None
-		edges, count = self._edges, self._count
+		edges, head = self._edges, self._head
 
 		def edge(_pin):
-			n = count[0]
-			if n < _MAX_EDGES:
-				edges[n] = time.ticks_us()
-				count[0] = n + 1
+			n = head[0]
+			edges[n & _SLOT] = time.ticks_us()
+			head[0] = (n + 1) & _WRAP
 
 		try:
 			self._pin.irq(edge, Pin.IRQ_FALLING | Pin.IRQ_RISING, hard=True)
@@ -49,38 +61,64 @@ class Receiver:
 			self._pin.irq(edge, Pin.IRQ_FALLING | Pin.IRQ_RISING)
 
 	def clear(self) -> None:
-		self._count[0] = 0
+		# Forgets what came so far — only edges from now on count.
+		self._tail = self._head[0]
+		self._prev = None
+		self._timings = []
+		self._fresh = False
 
-	def frame(self):
-		# The timings of a frame that's over — None while there's none yet (or
-		# one is still coming in). Its edges are used up either way.
-		n = self._count[0]
-		if n < 2 or time.ticks_diff(time.ticks_us(), self._edges[n - 1]) < _FRAME_GAP_US:
-			return None
-		timings = [time.ticks_diff(self._edges[i + 1], self._edges[i]) for i in range(n - 1)]
-		self.clear()
-		return timings
+	def _read(self) -> None:
+		# The edges that came since the last read, as timings.
+		head = self._head[0]
+		count = (head - self._tail) & _WRAP
+		if not count:
+			return
+		timings = self._timings
+		if count > _RING - _MARGIN:
+			# The ring went round (or is about to, while this reads): the
+			# oldest are overwritten — what's left of them breaks the chain of
+			# gaps, the newest still count.
+			count = _RING - _MARGIN
+			self._tail = (head - count) & _WRAP
+			self._prev = None
+			timings.clear()
+		edges, tail, prev = self._edges, self._tail, self._prev
+		for i in range(count):
+			at = edges[(tail + i) & _SLOT]
+			if prev is not None:
+				timings.append(time.ticks_diff(at, prev))
+			prev = at
+		self._tail, self._prev = head, prev
+		self._fresh = True
 
 	def code(self):
-		# (protocol, address, command, repeat) of a frame that came in — a
-		# held button's repeat gives the last code again, marked repeat. None
-		# while nothing (or only noise) came.
-		timings = self.frame()
-		if timings is None:
+		# (protocol, address, command, repeat) of a frame that came in — the
+		# oldest one not taken yet; a held button's repeat gives the last code
+		# again, marked repeat. None while nothing (or only noise) came.
+		self._read()
+		if not self._fresh:
 			return None
-		# A frame may come after a glitch, or be caught midway (starting on a
-		# space): tried from each of its first timings.
-		for start in range(min(len(timings), 8)):
-			found = decode(timings[start:])
+		timings = self._timings
+		at = 0
+		while at < len(timings):
+			found = decode(timings, at)
 			if found is None:
+				at += 1
 				continue
-			protocol, address, command, repeat = found
+			protocol, address, command, repeat, used = found
+			# Used up, with whatever came before it — the rest may hold another.
+			del timings[:at + used]
+			at = 0
 			if repeat:
 				if self.last is None or self.last[0] != protocol:
-					return None
+					continue
 				return self.last[:3] + (True,)
-			self.last = found
-			return found
+			self.last = (protocol, address, command, False)
+			return self.last
+		# No frame: only the tail can still become one.
+		if len(timings) > _KEEP:
+			del timings[:len(timings) - _KEEP]
+		self._fresh = False
 		return None
 
 

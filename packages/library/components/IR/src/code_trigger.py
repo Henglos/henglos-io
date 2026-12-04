@@ -6,8 +6,8 @@ from .ir import number, publish, receiver, text
 # IR / Code Trigger — runs its branch when a remote's code comes in: any
 # code, or only the one set (Protocol, Address, Command — each empty or Any
 # for any). The receiver's interrupt keeps catching codes while another
-# branch runs; the newest one waiting is taken. A held button's repeats only
-# count with Repeats on.
+# branch runs — the last few wait, taken oldest first. A held button's
+# repeats only count with Repeats on.
 #
 # Wire ids:
 #   ACTION_ID  "ir/code trigger"
