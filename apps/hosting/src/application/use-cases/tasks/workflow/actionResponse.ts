@@ -114,10 +114,26 @@ export function decodeValue(data: Uint8Array, type: unknown): RunValue["value"] 
 	const kinds = (Array.isArray(type) ? type : [type]).filter((kind): kind is string => typeof kind === "string");
 	const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
 	if (data.length === 1 && kinds.includes("bool")) return data[0] !== 0;
-	if (data.length === 4 && kinds.length > 0 && kinds.every(kind => kind === "float")) return Math.round(view.getFloat32(0, true) * 1e6) / 1e6;
-	if (data.length === 4) return view.getInt32(0, true);
+	const asFloat = () => Math.round(view.getFloat32(0, true) * 1e6) / 1e6;
+	if (data.length === 4 && kinds.length > 0 && kinds.every(kind => kind === "float")) return asFloat();
+	if (data.length === 4 && kinds.length > 0 && kinds.every(kind => kind === "integer")) return view.getInt32(0, true);
+	if (data.length === 4) return guessWord(view, data, asFloat);
 	if (data.length > 0 && data.every(byte => byte >= 0x20 && byte < 0x7f)) return new TextDecoder().decode(data);
 	return Array.from(data);
+}
+
+// 4 bytes of an "any" (or undeclared) value — an int32, a float32 or 4
+// characters, and the wire doesn't say which. An int as people use them is
+// small (|n| < 2^24); a float's bits read as an int never are (93.69 is
+// 1119575821), so a word past that whose float reads as an everyday number
+// is one. Text otherwise when it's all printable, the int else.
+function guessWord(view: DataView, data: Uint8Array, asFloat: () => number): number | string {
+	const integer = view.getInt32(0, true);
+	if (Math.abs(integer) < 1 << 24) return integer;
+	const float = view.getFloat32(0, true);
+	if (Number.isFinite(float) && Math.abs(float) >= 1e-6 && Math.abs(float) <= 1e9) return asFloat();
+	if (data.every(byte => byte >= 0x20 && byte < 0x7f)) return new TextDecoder().decode(data);
+	return integer;
 }
 
 // An "any" output holding a list or an object (Code's result): its JSON. The
