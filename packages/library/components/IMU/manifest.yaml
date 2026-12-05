@@ -155,7 +155,7 @@ schema:
         - displayName: Gyro Weight
           name: gyroWeight
           advanced: true
-          description: How much each reading trusts the gyro over gravity, in % — 0 to 99.9. Higher is smoother but corrects drift slower; 0 is gravity alone.
+          description: How much the gyro is trusted over gravity, in % for readings 10 ms apart (further apart, gravity counts more — it settles in the same time however often it runs) — 0 to 99.9. Higher is smoother but corrects drift slower; 0 is gravity alone.
           type: number
           typeOptions: { minValue: 0, maxValue: 99.9 }
           default: 96

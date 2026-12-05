@@ -21,6 +21,10 @@ from .sensor import clamp, number, reading, tilt
 #   outputs    "pitch", "roll" (float, degrees)
 
 _GYRO_WEIGHT = 96.0
+# Gyro Weight is the gyro's share for runs this far apart — 96 % here is a
+# ~0.24 s time constant, the classic complementary filter at 100 Hz. Taken per
+# run as it is, a flow looping every 300 ms would take ~7 s to settle.
+_REFERENCE_MS = 10
 # Runs further apart than this start over from gravity's angles — the gyro
 # can't be trusted across a long gap (the flow did other things).
 _MAX_GAP_MS = 500
@@ -45,8 +49,13 @@ class OrientationAction(HIOAction):
 			gap = time.ticks_diff(now, then)
 			if 0 < gap <= _MAX_GAP_MS:
 				seconds = gap / 1000
-				pitch = weight * (last_pitch + gyro[1] * seconds) + (1 - weight) * pitch
-				roll = weight * (last_roll + gyro[0] * seconds) + (1 - weight) * roll
+				# The weight is per _REFERENCE_MS: runs further apart trust the
+				# gyro less, so gravity pulls as fast in time however often the
+				# flow runs (a time constant, not a share per run).
+				tau = _REFERENCE_MS / 1000 * weight / (1 - weight)
+				share = tau / (tau + seconds)
+				pitch = share * (last_pitch + gyro[1] * seconds) + (1 - share) * pitch
+				roll = share * (last_roll + gyro[0] * seconds) + (1 - share) * roll
 		sensor.attitude = (pitch, roll, now)
 
 		context.set("pitch", pitch)
