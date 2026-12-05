@@ -1,8 +1,7 @@
+import { useState } from "react";
 import { TypingTextEffect } from "@henglosio/ui";
 
-export const DayMessageLayout = () => {
-
-	const messages = [
+const messages = [
 		"Resisting without losing calm.",
 		"Current status: operational.",
 		"Keep your mind grounded.",
@@ -42,12 +41,18 @@ export const DayMessageLayout = () => {
 		"Today is a good day to build."
 	];
 
+export const DayMessageLayout = () => {
+
+	// Drawn once, when the Hub opens — a re-render (a panel or a floating
+	// window opening) keeps it, instead of typing a new one over it.
+	const [message] = useState(() => messages[Math.floor(Math.random() * messages.length)]!);
+
 	return (
 
 		<div className="flex items-center justify-center py-16 px-12 w-full">
 
 			<TypingTextEffect
-				text={messages.at(Math.floor(Math.random() * messages.length ))!}
+				text={message}
 				loop={false}
 				className="text-[72px] leading-20 text-fg"
 				cursorCharacter="_"
