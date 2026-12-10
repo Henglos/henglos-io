@@ -2,7 +2,7 @@ import { Text } from "@henglosio/ui";
 import { getActionOutputSchema, isLogicComponent } from "@henglosio/workflow";
 import type { IActionRuntime, IComponentRuntime } from "@henglosio/workflow";
 import { useActionResult } from "@/features/studio/hooks/useActionResult";
-import { OutputValue } from "@/features/studio/components/ActionNode/components/OutputValue.component";
+import { OutputValue } from "./OutputValue.component";
 import { OutputRow } from "./OutputRow.component";
 
 type UpstreamDataProps = {

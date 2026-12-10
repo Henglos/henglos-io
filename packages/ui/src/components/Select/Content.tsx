@@ -14,8 +14,8 @@ export const Content: React.FC<ContentProps> = ({ children, className, ...props 
 				position="popper"
 				sideOffset={4}
 				className={clsx(
-					"z-50 min-w-(--radix-select-trigger-width)",
-					"bg-overlay border border-line rounded-lg overflow-y-auto p-2",
+					"z-50 min-w-(--radix-select-trigger-width) outline-none focus-visible:shadow-none",
+					"bg-overlay border border-line rounded-lg overflow-y-auto p-1",
 					"max-h-64",
 					className
 				)}

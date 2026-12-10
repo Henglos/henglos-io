@@ -1,5 +1,5 @@
 import { Text } from "@henglosio/ui";
-import { OutputValue } from "@/features/studio/components/ActionNode/components/OutputValue.component";
+import { OutputValue } from "./OutputValue.component";
 import type { Inspector } from "../useInspector";
 import { OutputRow } from "./OutputRow.component";
 

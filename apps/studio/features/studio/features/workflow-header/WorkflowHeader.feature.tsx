@@ -15,8 +15,6 @@ export const WorkflowHeader = () => {
 
 	const queryClient = useQueryClient();
 
-	// The name isn't part of the workflow's data (what autosave sends) — it goes
-	// to the hosting itself as a metadata patch, like the hub's Edit does.
 	const rename = async (value: string) => {
 		const name = value.trim();
 		if (!workflow || !name || name === workflow.name) return;
@@ -26,7 +24,6 @@ export const WorkflowHeader = () => {
 			await updateWorkflow(workflow.id, { patch: [{ op: "update:metadata", path: "", name }] });
 			void queryClient.invalidateQueries({ queryKey: ["workflows"] });
 		} catch {
-			// The http interceptor's toast says why — the old name comes back.
 			setWorkflow(current => current && { ...current, name: previous });
 		}
 	};

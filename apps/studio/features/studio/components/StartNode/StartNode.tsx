@@ -11,7 +11,7 @@ import { CardPort, CardPorts, cardShapeClass, TriggerMark, TriggerTag } from "..
 
 // Where every flow begins (and loops back to) — the boot trigger, drawn like
 // the other triggers (cardShapeClass): its name, its ports inside. Its configs
-// (Mode) are edited in the inspector. With them inside the card: StartNodeLegacy.
+// (Mode) are edited in the inspector.
 export const StartNode = ({ id, data, selected }: NodeProps<Node<StartNodeData>>) => {
 
 	const { action } = data;

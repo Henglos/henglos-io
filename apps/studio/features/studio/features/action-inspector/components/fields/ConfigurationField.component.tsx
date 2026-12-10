@@ -13,7 +13,7 @@ import { Check, ChevronDown, CircleHelp, Code2, Info, Variable, X } from "lucide
 import clsx from "clsx";
 import { useSyncedDraft } from "@/features/studio/lib/useSyncedDraft";
 import { dragExpression, useBindDroppable } from "@/features/studio/lib/bindDrag";
-import { shapeAtPath } from "./ShapeTree.component";
+import { shapeAtPath } from "../ShapeTree.component";
 import { CodeEditorTargetAtom } from "@/features/studio/store/canvas.store";
 
 // Configs a Code binding can target — the ones resolveExpectedType (in

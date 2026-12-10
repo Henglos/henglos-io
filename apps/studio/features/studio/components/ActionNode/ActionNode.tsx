@@ -20,10 +20,9 @@ import { ActionIcon, nodeIcon } from "@/features/studio/components/ActionIcon/Ac
 import { CircleSlash } from "lucide-react";
 import { missingCapabilities, nodeCapabilities } from "@henglosio/workflow";
 
-// The compact action (NODE_LAYOUT "panel" / "sidebar"): what it is, its ports
-// inside the card, how its last run went, and ▶ / disable / delete.
-// Editing happens in the inspector, for the action selected. The card with
-// everything inside is ActionNodeLegacy.
+// The action on the canvas: what it is, its ports inside the card, how its
+// last run went, and ▶ / disable / delete. Editing happens in the inspector,
+// for the action selected.
 //
 // A trigger (Timer, Pin, a request coming in…) starts its own branch: no
 // input, and its ▶ is Listen — a debug session from it, waiting for it to fire.

@@ -26,10 +26,7 @@ import {
 	WorkspaceSelectionAtom,
 } from "../store/canvas.store";
 import { ActionNode } from "../components/ActionNode/ActionNode";
-import { ActionNodeLegacy } from "../components/ActionNode/ActionNodeLegacy";
-import { NODE_LAYOUT } from "../lib/nodeLayout";
 import { StartNode } from "../components/StartNode/StartNode";
-import { StartNodeLegacy } from "../components/StartNode/StartNodeLegacy";
 import { ConnectionEdge } from "../components/ConnectionEdge/ConnectionEdge";
 import { useCallback, useEffect, useRef } from "react";
 import { Node } from "@xyflow/react";
@@ -53,8 +50,8 @@ import { CanvasAddActionStore } from "./CanvasAddActionStore";
 import { useWorkflowMutate } from "../hooks/useWorkflowMutate";
 import { useCanvasClipboard } from "../hooks/useCanvasClipboard";
 
-// The compact card (configs in the inspector), or the card with everything — see NODE_LAYOUT.
-const nodeTypes = { actionNode: NODE_LAYOUT === "inline" ? ActionNodeLegacy : ActionNode, startNode: NODE_LAYOUT === "inline" ? StartNodeLegacy : StartNode };
+// The compact cards: an action's configs are edited in the inspector.
+const nodeTypes = { actionNode: ActionNode, startNode: StartNode };
 const edgeTypes = { connection: ConnectionEdge };
 
 const hasComponent = (data: CanvasNodeData): data is ActionNodeData => "component" in data;

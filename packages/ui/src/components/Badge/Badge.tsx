@@ -2,7 +2,7 @@ import clsx from "clsx";
 import React from "react";
 
 const variantStyles = {
-	default: "bg-raised border border-line-subtle text-fg-secondary",
+	default: "bg-field border border-line-subtle text-fg-secondary",
 	brand:   "bg-accent-subtle border border-accent-line text-accent-fg",
 	success: "bg-success-subtle border border-success-line text-success",
 	warning: "bg-warning-subtle border border-warning-line text-warning",

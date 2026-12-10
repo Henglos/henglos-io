@@ -1,47 +1,18 @@
 import { useState } from "react";
 import { Switch, Text } from "@henglosio/ui";
-import { Check, Copy, Pencil, X } from "lucide-react";
+import { Check, Copy, Pencil } from "lucide-react";
 import clsx from "clsx";
 import type { DebugValue, RunActionResult } from "@/shared/api";
 import { useBindDraggable } from "@/features/studio/lib/bindDrag";
 
-// What a ▶ run or a debug step of an action published, shown in the node
-// itself — under each output's row, so a value sits next to the output it
-// belongs to and moves with the node. Long names and values wrap; a big
-// value scrolls inside its box.
+// What a ▶ run or a debug step of an action published — under each output's
+// row, so a value sits next to the output it belongs to. Long names and values
+// wrap; a big value scrolls inside its box.
 
 export type RunValue = RunActionResult["values"][number];
 
 /** Debug mode: write `value` over what the action published; resolves whether it took. */
 export type EditValue = (value: DebugValue, display: RunValue["value"]) => Promise<boolean>;
-
-type RunSummaryProps = {
-	/** What ran it: "Ran alone" (▶), "Debug · step 3"… */
-	title: string;
-	output: RunActionResult["output"];
-	ranAt: Date;
-	/** Absent while the debugger holds it (it goes on the next step). */
-	onClose?: () => void;
-};
-
-/** The line above the outputs: how the action ran, the output it ended on, when. */
-export const RunSummary: React.FC<RunSummaryProps> = ({ title, output, ranAt, onClose }) => {
-	const fallback = output.name === "Fallback";
-	return (
-		<div className="nodrag flex items-center gap-2 px-2 py-1.5 bg-field border-b border-line-subtle">
-			<span className={clsx("size-1.5 shrink-0 rounded-full", fallback ? "bg-danger" : "bg-accent")} />
-			<Text variant="dim" size="xs" className="truncate">
-				{title} → <span className={clsx("font-mono", fallback ? "text-danger" : "text-fg")}>{output.name}</span>
-			</Text>
-			<Text variant="low" size="xs" className="ml-auto shrink-0 tabular-nums">{ranAt.toLocaleTimeString()}</Text>
-			{onClose && (
-				<button type="button" onClick={onClose} className="shrink-0 cursor-pointer text-fg-muted hover:text-fg" title="Clear">
-					<X size={11} />
-				</button>
-			)}
-		</div>
-	);
-};
 
 const hex = (bytes: number[]) => bytes.map(byte => byte.toString(16).padStart(2, "0")).join(" ");
 

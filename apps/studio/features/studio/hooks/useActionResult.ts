@@ -1,6 +1,6 @@
 import { useRunAction } from "./useRunAction";
 import { useDebugger } from "./useDebugger";
-import type { EditValue, RunValue } from "../components/ActionNode/components/OutputValue.component";
+import type { EditValue, RunValue } from "../features/action-inspector/components/OutputValue.component";
 import type { RunActionResult } from "@/shared/api";
 
 export type ActionResult = {

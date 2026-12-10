@@ -4,7 +4,7 @@ import type { IKSchema } from "@henglosio/workflow";
 import { GripVertical, Info } from "lucide-react";
 import clsx from "clsx";
 import { useBindDraggable } from "@/features/studio/lib/bindDrag";
-import { hasShapeFields, ShapeTree, shortShapeLabel } from "@/features/studio/components/ActionNode/components/ShapeTree.component";
+import { hasShapeFields, ShapeTree, shortShapeLabel } from "./ShapeTree.component";
 
 type OutputRowProps = {
 	actionId: string;

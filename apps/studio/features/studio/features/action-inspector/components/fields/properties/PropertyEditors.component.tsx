@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { useAtomValue } from "jotai";
 import clsx from "clsx";
-import { ArrowRightFromLine, Check, Info, Plus, Trash2, TriangleAlert, Variable, X } from "lucide-react";
+import { ArrowRightFromLine, Info, Plus, Trash2, TriangleAlert, Variable, X } from "lucide-react";
 import { Badge, Button, Dropdown, Input, Select, Switch, Text, Textarea } from "@henglosio/ui";
 import {
 	LOGIC_OPERATIONS,
@@ -108,31 +108,43 @@ export const JsonField: React.FC<Editor<string> & { rows?: number }> = ({ value,
 	);
 };
 
-/** n8n's multiOptions: several choices, as removable tags. */
+/** n8n's multiOptions: each choice a badge with its ×; the + picks one more, from those not picked yet. */
 export const MultiOptionsField: React.FC<Editor<string[]> & { options: IOptionEntrySchema[] }> = ({ value, onChange, options }) => {
 	const flat = flattenOptions(options);
 	const picked = value ?? [];
 	const labelOf = (v: string) => flat.find(option => option.value === v)?.displayName ?? v;
-	const toggle = (v: string) => onChange(picked.includes(v) ? picked.filter(found => found !== v) : [...picked, v]);
+	const left = flat.filter(option => !picked.includes(option.value));
 	return (
-		<Select.Root value="" onValueChange={toggle} className="nodrag w-full">
-			<Select.MultiTrigger
-				className="w-full"
-				values={picked.map(labelOf)}
-				placeholder="Pick some"
-				onRemove={label => onChange(picked.filter(v => labelOf(v) !== label))}
-			/>
-			<Select.Content>
-				{flat.map(option => (
-					<Select.Item key={option.value} value={option.value}>
-						<span className="flex items-center gap-2">
-							<Check size={12} className={picked.includes(option.value) ? "text-accent-fg" : "invisible"} />
-							{option.displayName}
-						</span>
-					</Select.Item>
-				))}
-			</Select.Content>
-		</Select.Root>
+		<div className="nodrag flex flex-wrap items-center gap-1.5">
+			{picked.map(v => (
+				<Badge key={v} className="h-7 pr-1 gap-1">
+					<span className="truncate max-w-40">{labelOf(v)}</span>
+					<button
+						type="button"
+						title={`Remove ${labelOf(v)}`}
+						onClick={() => onChange(picked.filter(found => found !== v))}
+						className="flex items-center justify-center size-4 rounded-full cursor-pointer text-fg-muted hover:text-fg hover:bg-field-hover"
+					>
+						<X size={10} />
+					</button>
+				</Badge>
+			))}
+			{picked.length === 0 && <Text variant="low" size="xs">None picked</Text>}
+			{left.length > 0 && (
+				<Select.Root value="" onValueChange={v => onChange([...picked, v])}>
+					<Select.Trigger asChild>
+						<Button.Root variant="ghost" size="sm" title="Add">
+							<Button.Icon><Plus size={12} /></Button.Icon>
+						</Button.Root>
+					</Select.Trigger>
+					<Select.Content className="min-w-40">
+						{left.map(option => (
+							<Select.Item key={option.value} value={option.value}>{option.displayName}</Select.Item>
+						))}
+					</Select.Content>
+				</Select.Root>
+			)}
+		</div>
 	);
 };
 

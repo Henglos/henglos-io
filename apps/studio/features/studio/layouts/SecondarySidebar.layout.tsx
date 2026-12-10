@@ -56,7 +56,7 @@ function useFollowDebugger() {
 
 	// Only on a new step: selecting something else meanwhile is the user's call.
 	useEffect(() => {
-		if (NODE_LAYOUT === "inline" || !ranActionId || !componentId) return;
+		if (!ranActionId || !componentId) return;
 		setSelection([{ componentId, actionId: [ranActionId] }]);
 	}, [ranActionId, componentId, step, setSelection]);
 

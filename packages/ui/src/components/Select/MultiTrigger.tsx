@@ -23,7 +23,7 @@ export const MultiTrigger: React.FC<MultiTriggerProps> = ({
 		<SelectPrimitive.Trigger asChild>
 			<div
 				className={clsx(
-					"group flex items-center bg-field border border-line rounded-md cursor-pointer transition-colors hover:bg-field-hover",
+					"group flex items-center outline-none focus-visible:shadow-none bg-field border border-line rounded-md cursor-pointer transition-colors hover:bg-field-hover",
 					className
 				)}
 				{...props}

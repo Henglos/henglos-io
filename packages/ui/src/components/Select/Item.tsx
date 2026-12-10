@@ -13,8 +13,8 @@ export const Item: React.FC<ItemProps> = ({ children, value, className, ...props
 		<SelectPrimitive.Item
 			value={value}
 			className={clsx(
-				"flex items-center w-full rounded-sm px-4 py-2 text-sm text-fg",
-				"cursor-pointer transition-colors outline-none",
+				"flex items-center w-full rounded-[4px] px-4 py-2 text-sm text-fg",
+				"cursor-pointer transition-colors outline-none focus-visible:shadow-none",
 				"hover:bg-hover data-highlighted:bg-hover",
 				className
 			)}

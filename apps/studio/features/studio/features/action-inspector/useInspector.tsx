@@ -9,8 +9,8 @@ import { useActionResult } from "@/features/studio/hooks/useActionResult";
 import { useSyncedDraft } from "@/features/studio/lib/useSyncedDraft";
 import { mergeConfigurations } from "@/features/studio/components/ActionNode/lib/mergeConfigurations";
 import { isConfigVisible } from "@/features/studio/components/ActionNode/lib/isConfigVisible";
-import { ConfigurationField } from "@/features/studio/components/ActionNode/components/ConfigurationField.component";
-import { CategorizedFields } from "@/features/studio/components/ActionNode/components/CategorizedFields.component";
+import { ConfigurationField } from "./components/fields/ConfigurationField.component";
+import { CategorizedFields } from "./components/fields/CategorizedFields.component";
 import { upstreamOf } from "@/features/studio/features/code-editor/codeContextNames";
 import { PassContextField } from "./components/PassContextField.component";
 
