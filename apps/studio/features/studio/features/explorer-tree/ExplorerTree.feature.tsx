@@ -2,6 +2,7 @@ import { WorkflowAtom } from "@/features/studio/store/workflow.store";
 import { PendingAddActionAtom } from "@/features/studio/store/canvas.store";
 import { Button, Input, Skeleton, Text, Tree } from "@henglosio/ui";
 import { useAtomValue, useSetAtom } from "jotai";
+import { useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { ActionTreeItem } from "./components/ActionItemTree.component";
 import { ExplorerAddActionStore } from "./components/ExplorerAddActionStore.component";
@@ -17,15 +18,19 @@ export const ExplorerTree = () => {
 		setPendingAddAction({ screenPosition: { x: e.clientX, y: e.clientY } });
 	};
 
-	const actions = workflow
+	const [query, setQuery] = useState("");
+
+	const all = workflow
 		? [...workflow.data.board.actions, ...workflow.data.components.flatMap(component => component.actions)]
 		: [];
+	const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+	const actions = all.filter(action => {
+		const text = `${action.alias} ${action.base.displayName}`.toLowerCase();
+		return words.every(word => text.includes(word));
+	});
 
 	return (
 
-		// flex-1 + min-h-0: takes the sidebar's leftover height and scrolls its
-		// list inside it — without min-h-0 it grows with every action and
-		// squeezes Components and Variables.
 		<div className="flex flex-col flex-1 min-h-0">
 
 			<div className="p-2 h-8 flex items-center justify-between">
@@ -42,7 +47,12 @@ export const ExplorerTree = () => {
 					<Input.Icon>
 						<Search size={14} />
 					</Input.Icon>
-					<Input.Field placeholder="Search..." />
+					<Input.Field
+						placeholder="Search..."
+						value={query}
+						onChange={e => setQuery(e.target.value)}
+						onKeyDown={e => { if (e.key === "Escape") setQuery(""); }}
+					/>
 				</Input.Root>
 			</div>
 
@@ -51,6 +61,8 @@ export const ExplorerTree = () => {
 				{
 					!workflow ? (
 						<Skeleton />
+					) : actions.length === 0 && words.length > 0 ? (
+						<Text variant="low" size="xs" className="px-3 py-2 select-none">No action matches &ldquo;{query.trim()}&rdquo;</Text>
 					) : (
 						actions.map(action => (
 							<ActionTreeItem key={action.id} selected={isActionSelected(action.id)} data={action} />
