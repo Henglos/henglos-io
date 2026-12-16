@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { create as createTar } from "tar";
 import type { IPlatformRepository } from "@/domain/repositories/IPlatformRepository.repo";
@@ -23,11 +24,26 @@ export class LocalPlatformRepository implements IPlatformRepository {
 	async fetch(version: string): Promise<Buffer> {
 		if (version !== await this.localVersion()) return this.fallback.fetch(version);
 
-		// What the hosting reads of a release — laid out like a registry's tarball.
-		const chunks: Buffer[] = [];
-		const tar = createTar({ gzip: true, portable: true, cwd: this.dir, prefix: "package" }, ["package.json", "manifest.yaml"]);
-		for await (const chunk of tar) chunks.push(Buffer.from(chunk as Uint8Array));
-		return Buffer.concat(chunks);
+		// Laid out like the published tarball (npm pack): the manifest, the runtime
+		// (hio/, main.py, boot.py) and the sdk in henglosio/sdk — the browser's
+		// compile reads them. The sdk is the workspace's packages/hio-sdk, put
+		// there as the package's prepack (scripts/bundle-sdk.mjs) does.
+		const stage = await fs.mkdtemp(path.join(os.tmpdir(), "hio-platform-"));
+		try {
+			const skipCache = { recursive: true, filter: (source: string) => path.basename(source) !== "__pycache__" };
+			for (const entry of ["package.json", "manifest.yaml", "hio", "main.py", "boot.py"]) {
+				await fs.cp(path.join(this.dir, entry), path.join(stage, entry), skipCache);
+			}
+			const sdk = path.resolve(this.dir, "..", "hio-sdk", "src", "henglosio", "sdk");
+			if (await fs.stat(sdk).catch(() => null)) await fs.cp(sdk, path.join(stage, "henglosio", "sdk"), skipCache);
+
+			const chunks: Buffer[] = [];
+			const tar = createTar({ gzip: true, portable: true, cwd: stage, prefix: "package" }, await fs.readdir(stage));
+			for await (const chunk of tar) chunks.push(Buffer.from(chunk as Uint8Array));
+			return Buffer.concat(chunks);
+		} finally {
+			await fs.rm(stage, { recursive: true, force: true });
+		}
 	}
 
 	private async localVersion(): Promise<string | null> {
