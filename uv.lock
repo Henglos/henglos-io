@@ -5,6 +5,7 @@ requires-python = ">=3.10"
 [manifest]
 members = [
     "henglos-io-python-root",
+    "hio-firmware",
     "hio-sdk",
     "hio-system",
 ]
@@ -34,6 +35,21 @@ wheels = [
 name = "henglos-io-python-root"
 version = "0.1.0"
 source = { virtual = "." }
+
+[[package]]
+name = "hio-firmware"
+version = "3.0.0"
+source = { editable = "packages/hio-firmware" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8" }]
 
 [[package]]
 name = "hio-sdk"

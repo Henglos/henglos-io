@@ -2,8 +2,7 @@ import type { Command } from "commander";
 
 // The driver's commands, as `hio driver …` of the Henglos IO CLI
 // (apps/cli). Only their definitions live here: each loads the driver
-// (runtime.ts) when it runs, so `hio build` / `hio flash` — run inside build
-// containers — never load it.
+// (runtime.ts) when it runs, so the CLI's other commands never load it.
 
 const runtime = () => import("./runtime.js");
 

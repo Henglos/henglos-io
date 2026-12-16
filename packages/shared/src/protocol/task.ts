@@ -4,8 +4,8 @@ import { SyncPackageSchema } from "./commands.js";
 // ── Task model ────────────────────────────────────────────────────────────────
 // A Task is a first-class handle over a long-running driver operation
 // (compile / flash / execute / record). Hosting mints the id (see the hosting
-// `Task` entity), keys everything on it — the driver-command correlation id AND
-// the ContainerTunnel session id — and streams a single `TaskEvent` union back
+// `Task` entity), keys everything on it — the driver-command correlation id —
+// and streams a single `TaskEvent` union back
 // to the web client, replacing the old split `logs:<id>` + `workflow:*:result`
 // channels.
 

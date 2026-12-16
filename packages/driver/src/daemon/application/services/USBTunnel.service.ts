@@ -1,6 +1,7 @@
+import { Duplex } from "node:stream";
 import { SerialPort } from "serialport";
 import { injectable } from "tsyringe";
-import { RFC2217Server, RFC2217Parser } from "@henglosio/rfc2217";
+import { RFC2217Parser, serveStream } from "@henglosio/rfc2217";
 import { createLogger } from "../../infrastructure/logger/Logger.js";
 
 const log = createLogger("usb");
@@ -77,50 +78,57 @@ class SerialPortSession extends RFC2217Parser {
 	}
 }
 
-type ActiveEntry = {
-	server:  RFC2217Server;
-	tcpPort: number;
-	serial:  SerialPort;
+/** A board's serial port, lent: what the client sent goes in with write(). */
+export type SerialLink = {
+	/** Bytes from the RFC 2217 client (esptool, in a build machine). */
+	write(data: Uint8Array): void;
+	/** Ends the session and lets go of the port. */
+	close(): Promise<void>;
 };
 
 /**
- * Lends a board's serial port to a build container: an RFC 2217 server on a local TCP port
- * that drives the real port — what esptool, inside the container, flashes through.
- *
- * RFC 2217 has no way to authenticate, so the server listens only where the
- * containers reach the host (IContainerRuntime.hostAddress), and only while a
- * flash needs it.
+ * Lends a board's serial port to a build machine: an RFC 2217 server that drives
+ * the real port, speaking to a client whose bytes come and go however the
+ * machine carries them — over the step's channel, so the machine needs no
+ * network to this computer (see Machine.flash). One flash at a time per port.
  */
 @injectable()
 export class USBTunnel {
 
-	private readonly active = new Map<string, ActiveEntry>();
-	private host: string | undefined;
+	private readonly active = new Map<string, SerialLink>();
 
-	/** @param host The address to listen on — see IContainerRuntime.hostAddress. */
-	initialize(host: string): Promise<void> {
-		this.host = host;
-		return Promise.resolve();
-	}
+	/**
+	 * Opens `serialPort` and serves RFC 2217 on it: `toMachine` gets what the
+	 * server sends the client; the link's write() takes what the client sent.
+	 */
+	async attach(serialPort: string, baudrate: number, toMachine: (data: Buffer) => void): Promise<SerialLink> {
+		if (this.active.has(serialPort)) throw new Error(`${serialPort} is already lent to a flash.`);
+		const serial = await openPort(serialPort, baudrate);
 
-	async connect(serialPort: string, baudrate: number): Promise<number> {
-		if (!this.host) throw new Error("USBTunnel used before initialize().");
-		const serial  = await openPort(serialPort, baudrate);
-		const server  = new RFC2217Server(() => new SerialPortSession(serial, serialPort));
-		const tcpPort = await server.start(0, this.host).catch(async (err: unknown) => {
-			await closePort(serial);
-			throw err;
+		const stream = new Duplex({
+			read() {},
+			write(chunk: Buffer, _encoding, callback) {
+				toMachine(Buffer.from(chunk));
+				callback();
+			},
 		});
-		this.active.set(serialPort, { server, tcpPort, serial });
-		return tcpPort;
+		serveStream(stream, new SerialPortSession(serial, serialPort));
+
+		let closed: Promise<void> | null = null;
+		const link: SerialLink = {
+			write: (data) => { if (!stream.destroyed) stream.push(Buffer.from(data)); },
+			close: () => closed ??= (async () => {
+				this.active.delete(serialPort);
+				stream.destroy();
+				await closePort(serial);
+			})(),
+		};
+		this.active.set(serialPort, link);
+		return link;
 	}
 
 	async disconnect(serialPort: string): Promise<void> {
-		const entry = this.active.get(serialPort);
-		if (!entry) return;
-		this.active.delete(serialPort);
-		await entry.server.stop();
-		await closePort(entry.serial);
+		await this.active.get(serialPort)?.close();
 	}
 
 }

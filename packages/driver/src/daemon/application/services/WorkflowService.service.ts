@@ -135,7 +135,7 @@ export class WorkflowService {
 	// platform are mounted into its container — either changing means a new
 	// container and a new build. Components aren't part of it: each session
 	// installs what it uses (BoardInstaller), so changing them needs no build.
-	computePackagesHash(board: PackageMetadata, platform: PackageMetadata): string {
+	computePackagesHash(board: Pick<PackageMetadata, "name" | "version">, platform: Pick<PackageMetadata, "name" | "version">): string {
 		const parts = [
 			`${board.name}@${board.version}`,
 			`${platform.name}@${platform.version}`,
@@ -144,8 +144,8 @@ export class WorkflowService {
 
 	}
 
-	// Where the build container leaves what gets uploaded to the board
-	// (mounted at BUILD_OUTPUT).
+	// Where a build's output lands — what gets uploaded to the board, sent
+	// back by the machine as `file` messages.
 	buildPath(workflowId: string): string {
 		return path.join(this.WORKFLOWS_DIR, workflowId, "build");
 	}

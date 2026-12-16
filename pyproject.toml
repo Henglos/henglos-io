@@ -8,6 +8,7 @@ dependencies = []
 members = [
     "packages/hio-sdk",
     "packages/hio-system",
+    "packages/hio-firmware",
 ]
 
 # The dev registry (docker-compose.dev.yaml's Gitea). `explicit`: nothing is

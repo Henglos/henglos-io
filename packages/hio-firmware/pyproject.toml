@@ -1,0 +1,27 @@
+[project]
+name = "hio-firmware"
+version = "3.0.0"
+description = "Write a HenglosIO board's firmware script — its types, and what runs it in the build machine."
+readme = "README.md"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Henglos" }
+]
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["henglosio", "micropython", "iot", "firmware"]
+
+[project.scripts]
+hio-firmware = "henglosio.firmware:main"
+
+[build-system]
+requires = ["uv_build>=0.13.8,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# `henglosio` is a namespace (no henglosio/__init__.py): this is
+# henglosio.firmware, next to henglosio.sdk (hio-sdk).
+module-name = "henglosio.firmware"
+
+[dependency-groups]
+dev = ["pytest>=8"]

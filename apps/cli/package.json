@@ -52,8 +52,8 @@
   },
   "devDependencies": {
     "@henglosio/driver": "workspace:*",
+    "@henglosio/machine": "workspace:*",
     "@henglosio/rfc2217": "workspace:*",
-    "@henglosio/runner": "workspace:*",
     "@henglosio/shared": "workspace:*",
     "@henglosio/workflow": "workspace:*",
     "@types/node": "^22.19.11",

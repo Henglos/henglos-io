@@ -9,8 +9,8 @@
 - `hio driver` — turns your computer into a driver: it links the boards plugged into it to the hosting.
 - `hio create` — starts a new board or component from a template, ready to edit and publish.
 - `hio lint` — checks a package before you publish it.
-- `hio build` and `hio flash` — build a workflow for a board and write it to the board. These are
-  mostly run for you, behind the scenes, while the driver works.
+- `hio firmware prepare|build|flash` — runs a board's firmware script in its image (Docker), to
+  try a board package without a driver. Building and flashing workflows is the driver's job.
 
 ## Making your own packages
 

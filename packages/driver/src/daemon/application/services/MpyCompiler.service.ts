@@ -2,22 +2,21 @@ import { createHash } from "crypto";
 import fs from "fs/promises";
 import os from "os";
 import path from "path";
-import { inject, injectable } from "tsyringe";
-import { BUILD_INFO, type BuildInfo, type CompileRequest, type CompileResult } from "@henglosio/runner";
-import { IContainerRuntime } from "../../domain/interfaces/IContainerRuntime.interface.js";
-import { RunnerHost } from "./RunnerHost.service.js";
+import { injectable } from "tsyringe";
+import { BUILD_INFO, type BuildInfo } from "@henglosio/machine";
+import type { StepContext } from "@henglosio/machine";
+import { createLogger } from "../../infrastructure/logger/Logger.js";
+import { WorkflowMachines } from "./WorkflowMachines.service.js";
 import { WorkflowService } from "./WorkflowService.service.js";
+
+const log = createLogger("mpy");
 
 // Compiles what a session installs on the board (see BoardInstaller) to .mpy
 // with the board's own mpy-cross — the one its firmware script's prepare
 // returned, so the bytecode always matches its MicroPython (a fork's too). It
-// lives in the board's image, so it runs in the workflow's build container
-// (`hio compile`), and only for what isn't cached here yet: the cache is keyed
-// by that mpy-cross (the build's BUILD_INFO says which), so a Play with nothing
-// new starts no container.
-
-const CONTAINER_INPUT = "/workspace/compile-request.json";
-const CONTAINER_OUTPUT = "/workspace/compile-result.json";
+// lives in the board's build machine, so it runs there (the compile step), and
+// only for what isn't cached here yet: the cache is keyed by that mpy-cross (the
+// build's BUILD_INFO says which), so a Play with nothing new starts no machine.
 
 /** A module to compile. `name`: the path tracebacks on the board show (components/display/print.py). */
 export type MpyModule = { name: string; source: string };
@@ -44,12 +43,11 @@ export class MpyCompilerUnavailable extends Error {}
 export class MpyCompiler {
 
 	private readonly cacheDir = path.join(os.homedir(), ".henglos", "io", "driver", "mpy-cache");
-	// One `hio compile` at a time per workflow: they share the container's files.
+	// One compile at a time per workflow: they share its build machine.
 	private readonly running = new Map<string, Promise<unknown>>();
 
 	constructor(
-		@inject("IContainerRuntime") private readonly containers: IContainerRuntime,
-		private readonly runnerHost: RunnerHost,
+		private readonly machines: WorkflowMachines,
 		private readonly workflows: WorkflowService,
 	) {}
 
@@ -75,7 +73,7 @@ export class MpyCompiler {
 		}
 
 		if (missing.length > 0) {
-			for (const [name, data] of await this.serialized(workflowId, () => this.inContainer(workflowId, missing))) {
+			for (const [name, data] of await this.serialized(workflowId, () => this.inMachine(workflowId, missing))) {
 				mpy.set(name, data);
 			}
 		}
@@ -109,40 +107,35 @@ export class MpyCompiler {
 		}
 	}
 
-	// `hio compile` in the workflow's build container, and what it compiled cached here.
-	private async inContainer(workflowId: string, modules: MpyModule[]): Promise<Map<string, Uint8Array>> {
-
-		const containerName = `henglosio-${workflowId}`;
-		if (!await this.containers.containerExists(containerName)) {
-			throw new MpyCompilerUnavailable("The workflow's build container isn't on this driver — compile the workflow again.");
+	// The compile step in the workflow's build machine, and what it compiled cached here.
+	private async inMachine(workflowId: string, modules: MpyModule[]): Promise<Map<string, Uint8Array>> {
+		// Only a machine made by a compile: making one here would prepare the board
+		// (minutes) in the middle of a Play.
+		if (!await this.machines.exists(workflowId)) {
+			throw new MpyCompilerUnavailable("The workflow's build machine isn't on this driver — compile the workflow again.");
 		}
 
-		const request: CompileRequest = { modules };
-		await this.containers.startContainer(containerName);
-		let result: CompileResult;
+		const quiet: StepContext & { info(line: string): void } = {
+			signal: new AbortController().signal,
+			log: (_stream, line) => log.debug(line.trimEnd()),
+			info: (line) => log.debug(line),
+			progress: () => {},
+		};
+		const { machine, job } = await this.machines.open(workflowId, quiet);
+		let result;
 		try {
-			await this.containers.copyToContainer(containerName, CONTAINER_INPUT, Buffer.from(JSON.stringify(request)));
-			const command = await this.runnerHost.command(containerName, [
-				"compile", "--map", "runner.map.json", "--input", CONTAINER_INPUT, "--output", CONTAINER_OUTPUT, ".",
-			]);
-			const exec = await this.containers.execCommand(containerName, command, { workingDir: "/workspace" });
-			if (exec.exitCode !== 0) {
-				throw new Error(`Compiling with the board's mpy-cross failed (exit code ${exec.exitCode}): ${(exec.stderr || exec.stdout).trim()}`);
-			}
-			result = JSON.parse((await this.containers.copyFromContainer(containerName, CONTAINER_OUTPUT)).toString("utf-8")) as CompileResult;
+			result = await machine.compile(job, modules, quiet);
 		} finally {
-			await this.containers.stopContainer(containerName).catch(() => {});
+			await machine.release();
 		}
 
-		const errors = Object.values(result.errors);
-		if (errors.length > 0) throw new MpyCompileError(errors.join("\n"));
+		if (result.errors.size > 0) throw new MpyCompileError([...result.errors.values()].join("\n"));
 
 		await fs.mkdir(this.cacheDir, { recursive: true });
 		const compiled = new Map<string, Uint8Array>();
 		for (const module of modules) {
-			const encoded = result.mpy[module.name];
-			if (encoded === undefined) throw new MpyCompileError(`${module.name}: hio compile left no .mpy for it.`);
-			const data = new Uint8Array(Buffer.from(encoded, "base64"));
+			const data = result.mpy.get(module.name);
+			if (data === undefined) throw new MpyCompileError(`${module.name}: the compile left no .mpy for it.`);
 			compiled.set(module.name, data);
 			// Keyed by the mpy-cross that compiled it — a newer prepare's, should it differ from the build's.
 			await fs.writeFile(this.cached(result.mpyCross, module), data).catch(() => {});

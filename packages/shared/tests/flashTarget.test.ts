@@ -30,7 +30,7 @@ describe("flash target", () => {
 
 describe("board firmware methods", () => {
 
-	const firmware = { micropython: "1.29.0", image: "test/workbench:1", script: "./firmware.ts" };
+	const firmware = { micropython: "1.29.0", image: "test/workbench:1", script: "./firmware.py" };
 
 	test("absent: serial", () => {
 		expect(BoardFirmwareSchema.parse(firmware).methods).toEqual(["serial"]);

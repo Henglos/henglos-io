@@ -130,17 +130,18 @@ export const ComponentManifestSchema = zod.object({
 // ── Board manifest ────────────────────────────────────────────────────────────
 
 // A board is its pins (`ui.schema`) and how to get MicroPython onto it — see
-// BoardFirmware (@henglosio/runner), the script's contract.
+// hio-firmware (Python), the script's contract.
 export const BoardFirmwareSchema = zod.object({
 	// The MicroPython version the board runs: what the runtime and the
 	// components compile for (a .mpy only imports on that version).
 	micropython: zod.string(),
-	// The Docker image the build and the flash run in. Any image with Node 24+
-	// and Python 3 with pip — the official ones are henglosio/workbench-*.
+	// The Docker image the build and the flash run in. Any image with Python
+	// 3.10+ and the board's tools — the official ones are henglosio/workbench-*.
+	// The driver brings hio-firmware, what runs the script, into it.
 	image: zod.string().min(1),
-	// The TypeScript file that builds and writes the firmware, in any folder of
-	// the package (relative to this manifest).
-	script: zod.string().regex(/\.ts$/, "must be a .ts file").refine(script => !script.split(/[\\/]/).includes(".."), "must be inside the package"),
+	// The Python file that builds and writes the firmware (see hio-firmware),
+	// in any folder of the package (relative to this manifest).
+	script: zod.string().regex(/\.py$/, "must be a .py file").refine(script => !script.split(/[\\/]/).includes(".."), "must be inside the package"),
 	// How its firmware can be written, the preferred first: the studio offers
 	// these, and the script gets the one picked (ctx.method).
 	methods: zod.array(zod.enum(["serial", "uf2"])).min(1).default(["serial"]),

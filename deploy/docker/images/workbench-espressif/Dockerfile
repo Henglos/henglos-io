@@ -1,9 +1,9 @@
 # henglosio/workbench-espressif — where Espressif's ESP32-family boards
 # build and write their firmware: a board's firmware.image.
 #
-# What any workbench must have: Node 24+, for the runner host the driver copies
-# in and runs (the image needs no `hio`), and Python 3 with pip, for the
-# platform's build. The rest is the toolchain the boards' firmware.ts drive —
+# What any workbench must have: Python 3.10+, which runs hio-firmware (the
+# driver copies it in — the image needs no `hio`) and the platform's build,
+# with pip. Node isn't needed. The rest is the toolchain the boards' firmware.py drive —
 # git, make, a host C compiler and ESP-IDF's prerequisites to build, flock for
 # the cache lock, esptool to write — with no board logic of its own.
 #

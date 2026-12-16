@@ -5,9 +5,9 @@ import { tmpdir } from "os";
 import path from "path";
 import { rm } from "fs/promises";
 
-const MANIFEST = "kind: board\nname: Test Board\nschemaVersion: 1\ndependences:\n  platform: ^2.0.0\nui:\n  schema: ./hardware/board.schema.yaml\nfirmware:\n  micropython: 1.29.0\n  image: test/workbench:1\n  script: ./src/firmware.ts\n";
+const MANIFEST = "kind: board\nname: Test Board\nschemaVersion: 1\ndependences:\n  platform: ^2.0.0\nui:\n  schema: ./hardware/board.schema.yaml\nfirmware:\n  micropython: 1.29.0\n  image: test/workbench:1\n  script: ./src/firmware.py\n";
 const SCHEMA = { type: "file", content: "name: Test\ndescription: Test board\n" } as const;
-const SCRIPT = { type: "file", content: "export default {};\n" } as const;
+const SCRIPT = { type: "file", content: "def prepare(ctx): ...\ndef flash(ctx): ...\n" } as const;
 
 // The manifest at the root; the rest in whatever folders it names.
 const STRUCTURE = {
@@ -16,7 +16,7 @@ const STRUCTURE = {
 		children: {
 			"manifest.yaml": { type: "file", content: MANIFEST },
 			hardware: { type: "directory", children: { "board.schema.yaml": SCHEMA } },
-			src: { type: "directory", children: { "firmware.ts": SCRIPT } },
+			src: { type: "directory", children: { "firmware.py": SCRIPT } },
 		},
 	},
 	nested: {
@@ -28,7 +28,7 @@ const STRUCTURE = {
 	outside: {
 		type: "directory",
 		children: {
-			"manifest.yaml": { type: "file", content: MANIFEST.replace("./src/firmware.ts", "../firmware.ts") },
+			"manifest.yaml": { type: "file", content: MANIFEST.replace("./src/firmware.py", "../firmware.py") },
 		},
 	},
 } as const satisfies GenerateSchema;

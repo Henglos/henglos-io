@@ -6,7 +6,7 @@ import path from "path";
 import { rm } from "fs/promises";
 
 // A board is hardware only: pins and the MicroPython firmware it runs.
-const BOARD_MANIFEST = "kind: board\nname: Test Board\nschemaVersion: 1\ndependences:\n  platform: ^2.0.0\nui:\n  schema: ./board.schema.yaml\nfirmware:\n  micropython: 1.29.0\n  image: test/workbench:1\n  script: ./firmware.ts\n";
+const BOARD_MANIFEST = "kind: board\nname: Test Board\nschemaVersion: 1\ndependences:\n  platform: ^2.0.0\nui:\n  schema: ./board.schema.yaml\nfirmware:\n  micropython: 1.29.0\n  image: test/workbench:1\n  script: ./firmware.py\n";
 
 // The platform is the runtime: what it's made of.
 const PLATFORM_MANIFEST = "kind: platform\nname: HenglosIO\nschemaVersion: 1\nversion: 2.1.0\nruntime:\n  packages: [hio]\n  files: [main.py]\n";
@@ -14,7 +14,7 @@ const PLATFORM_MANIFEST = "kind: platform\nname: HenglosIO\nschemaVersion: 1\nve
 const BOARD_STRUCTURE = {
 	"manifest.yaml": { type: "file", content: BOARD_MANIFEST },
 	"board.schema.yaml": { type: "file", content: "name: Test\ndescription: Test\n" },
-	"firmware.ts": { type: "file", content: "export default {};\n" },
+	"firmware.py": { type: "file", content: "def prepare(ctx): ...\ndef flash(ctx): ...\n" },
 } as const satisfies GenerateSchema;
 
 const PLATFORM_STRUCTURE = {
@@ -47,11 +47,11 @@ describe("Validate packages", () => {
 	test("a board package resolves to its manifest's folder, with its firmware", async () => {
 		const result = await new PackageService().validateBoard(path.join(root, "board"));
 		expect(result?.path).toBe(path.join(root, "board"));
-		expect(result?.firmware).toEqual({ micropython: "1.29.0", image: "test/workbench:1", script: "./firmware.ts", methods: ["serial"] });
+		expect(result?.firmware).toEqual({ micropython: "1.29.0", image: "test/workbench:1", script: "./firmware.py", methods: ["serial"] });
 	});
 
 	test("a board whose firmware script is missing is invalid", async () => {
-		await rm(path.join(root, "board", "firmware.ts"));
+		await rm(path.join(root, "board", "firmware.py"));
 		expect(await new PackageService().validateBoard(path.join(root, "board"))).toBeNull();
 	});
 

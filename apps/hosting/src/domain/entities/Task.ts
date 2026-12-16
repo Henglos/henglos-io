@@ -19,7 +19,7 @@ const TERMINAL: readonly TaskStatus[] = ["succeeded", "failed", "cancelled"];
  * handle. The `id` is generated here in the domain — it exists before any I/O,
  * so hosting can return it over HTTP, persist the record and wire the
  * subscription before the driver ACKs. That same id is the driver-command
- * correlation id and the ContainerTunnel session id — never mint a second one.
+ * correlation id — never mint a second one.
  *
  * `status` transitions only through the methods below; the live execution
  * handle (AbortController, the running promise) lives in TaskRunner, keyed by

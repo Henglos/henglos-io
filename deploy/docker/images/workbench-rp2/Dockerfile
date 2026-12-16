@@ -1,11 +1,11 @@
 # henglosio/workbench-rp2 — where Raspberry Pi's RP2040/RP2350 boards build
 # and write their firmware: a board's firmware.image.
 #
-# What any workbench must have: Node 24+, for the runner host the driver copies
-# in and runs (the image needs no `hio`). The rest is the toolchain the boards'
-# firmware.ts drive — git, make, a host C compiler (mpy-cross, which the
-# board's prepare builds), CMake and the Arm GNU toolchain for MicroPython's
-# rp2 port, Python 3 for MicroPython's build scripts, flock for the cache lock
+# What any workbench must have: Python 3.10+, which runs hio-firmware (the
+# driver copies it in — the image needs no `hio`). Node isn't needed. The rest
+# is the toolchain the boards' firmware.py drive — git, make, a host C compiler
+# (mpy-cross, which the board's prepare builds), CMake and the Arm GNU toolchain
+# for MicroPython's rp2 port, flock for the cache lock
 # — with no board logic of its own. The firmware is written by UF2, through the
 # driver: no flashing tool here.
 #

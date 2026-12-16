@@ -1,15 +1,15 @@
 import type { DriverDeleteWorkflowOutDTO } from "@henglosio/shared";
 import { inject, injectable } from "tsyringe";
 import { WorkflowService } from "../../services/WorkflowService.service.js";
-import { IContainerRuntime } from "../../../domain/interfaces/IContainerRuntime.interface.js";
+import { IRuntime } from "../../../domain/interfaces/IRuntime.interface.js";
 import { CommandContext } from "../../../domain/entities/CommandContext.js";
 
-/** A workflow deleted in the studio: its build container and its folder go. */
+/** A workflow deleted in the studio: its build machine and its folder go. */
 @injectable()
 export class DeleteWorkflowUseCase {
 
 	constructor(
-		@inject("IContainerRuntime") private readonly containerService: IContainerRuntime,
+		@inject("IRuntime") private readonly runtime: IRuntime,
 		private readonly workflowService: WorkflowService,
 	) {}
 
@@ -24,7 +24,7 @@ export class DeleteWorkflowUseCase {
 
 		ctx.reply({ type: "data", data: "Deleting workflow..." });
 
-		await this.containerService.removeContainer(`henglosio-${workflowId}`);
+		await this.runtime.destroy(workflowId);
 		await this.workflowService.remove(workflowId);
 
 		ctx.reply({ type: "data", data: "Workflow deleted" });

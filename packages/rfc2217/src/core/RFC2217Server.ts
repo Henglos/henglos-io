@@ -1,5 +1,5 @@
-
 import * as net from "node:net";
+import type { Duplex } from "node:stream";
 import { TelnetParser } from "./TelnetParser.js";
 import { TelnetByte } from "./TelnetByte.js";
 import { RFC2217Parser } from "./Parser.js";
@@ -48,43 +48,53 @@ export class RFC2217Server {
 	}
 
 	private handleConnection(socket: net.Socket): void {
-		const session = this.factory();
-		session.write = (data) => { socket.write(data); };
-
-		const telnet = new TelnetParser();
-
-		telnet.onWill = (option) => {
-			if (option === COM_PORT_OPTION) {
-				socket.write(Buffer.from([TelnetByte.IAC, TelnetByte.DO, COM_PORT_OPTION]));
-			} else if (option === TelnetByte.BINARY) {
-				socket.write(Buffer.from([TelnetByte.IAC, TelnetByte.DO, TelnetByte.BINARY]));
-			}
-		};
-
-		telnet.onDont = (option) => {
-			if (option === COM_PORT_OPTION) {
-				socket.write(Buffer.from([TelnetByte.IAC, TelnetByte.WONT, COM_PORT_OPTION]));
-			}
-		};
-
-		telnet.onSubnegotiation = (option, data) => {
-			if (option === COM_PORT_OPTION) session.parse(data);
-		};
-
-		telnet.onData = (data) => {
-			session.onData(data);
-		};
-
-		socket.on("data",  (chunk: Buffer) => telnet.parse(new Uint8Array(chunk)));
-		socket.on("close", () => session.onClose());
-		socket.on("error", () => socket.destroy());
-
-		// Advertise RFC2217 + BINARY mode on connect
-		socket.write(Buffer.from([
-			TelnetByte.IAC, TelnetByte.WILL, COM_PORT_OPTION,
-			TelnetByte.IAC, TelnetByte.WILL, TelnetByte.BINARY,
-			TelnetByte.IAC, TelnetByte.DO,   TelnetByte.BINARY,
-		]));
+		serveStream(socket, this.factory());
 	}
 
+}
+
+/**
+ * Speaks RFC 2217 to the client at the other end of `stream` — a TCP socket, or
+ * anything that carries a client's bytes (the driver's channel to a build
+ * machine): negotiates the COM-PORT-OPTION and BINARY options, hands `session`
+ * the port commands, and passes the data both ways. The session ends when the
+ * stream does.
+ */
+export function serveStream(stream: Duplex, session: RFC2217Parser): void {
+	session.write = (data) => { stream.write(data); };
+
+	const telnet = new TelnetParser();
+
+	telnet.onWill = (option) => {
+		if (option === COM_PORT_OPTION) {
+			stream.write(Buffer.from([TelnetByte.IAC, TelnetByte.DO, COM_PORT_OPTION]));
+		} else if (option === TelnetByte.BINARY) {
+			stream.write(Buffer.from([TelnetByte.IAC, TelnetByte.DO, TelnetByte.BINARY]));
+		}
+	};
+
+	telnet.onDont = (option) => {
+		if (option === COM_PORT_OPTION) {
+			stream.write(Buffer.from([TelnetByte.IAC, TelnetByte.WONT, COM_PORT_OPTION]));
+		}
+	};
+
+	telnet.onSubnegotiation = (option, data) => {
+		if (option === COM_PORT_OPTION) session.parse(data);
+	};
+
+	telnet.onData = (data) => {
+		session.onData(data);
+	};
+
+	stream.on("data",  (chunk: Buffer) => telnet.parse(new Uint8Array(chunk)));
+	stream.on("close", () => session.onClose());
+	stream.on("error", () => stream.destroy());
+
+	// Advertise RFC2217 + BINARY mode on connect
+	stream.write(Buffer.from([
+		TelnetByte.IAC, TelnetByte.WILL, COM_PORT_OPTION,
+		TelnetByte.IAC, TelnetByte.WILL, TelnetByte.BINARY,
+		TelnetByte.IAC, TelnetByte.DO,   TelnetByte.BINARY,
+	]));
 }

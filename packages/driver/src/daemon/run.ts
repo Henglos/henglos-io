@@ -1,15 +1,16 @@
-import { container, instanceCachingFactory } from "tsyringe";
+import { container } from "tsyringe";
 
 // ── Infrastructure ────────────────────────────────────────────────────────────
 import { SocketIOClient } from "./infrastructure/ws/SocketIOClient.impl.js";
-import { DockerRuntimeImpl } from "./infrastructure/container-runtime/DockerRuntime.impl.js";
+import { DockerRuntime } from "./infrastructure/runtime/docker/DockerRuntime.impl.js";
+import type { IRuntime } from "./domain/interfaces/IRuntime.interface.js";
+import { FirmwareBundle } from "./infrastructure/runtime/FirmwareBundle.js";
 
 // ── Application services ──────────────────────────────────────────────────────
 import { ConfigStore } from "./application/services/ConfigStore.service.js";
 import { WorkflowService } from "./application/services/WorkflowService.service.js";
 import { PackageService } from "./application/services/PackageService.service.js";
 import { USBTunnel } from "./application/services/USBTunnel.service.js";
-import { ContainerTunnel } from "./application/services/ContainerTunnel.service.js";
 import { DeviceWatcher } from "./application/services/DeviceWatcher.service.js";
 import { LockManager } from "./application/services/LockManager.service.js";
 import { TaskManager } from "./application/services/TaskManager.service.js";
@@ -38,20 +39,15 @@ import { createLogger } from "./infrastructure/logger/Logger.js";
 import { UF2Drives } from "./application/services/UF2Drives.service.js";
 import { FlashBrokerService } from "./application/services/FlashBroker.service.js";
 import { MpyCompiler } from "./application/services/MpyCompiler.service.js";
+import { WorkflowMachines } from "./application/services/WorkflowMachines.service.js";
 
 const log = createLogger("driver");
 
-// ── Factories (parâmetros primitivos) ─────────────────────────────────────────
+// ── Runtime ───────────────────────────────────────────────────────────────────
 
-container.register(ContainerTunnel, {
-	useFactory: instanceCachingFactory<ContainerTunnel>(
-		() => new ContainerTunnel(),
-	),
-});
-
-container.register("IContainerRuntime", {
-	useClass: DockerRuntimeImpl,
-});
+// Where the workflows' build machines come from: Docker.
+container.registerSingleton(FirmwareBundle);
+container.registerSingleton<IRuntime>("IRuntime", DockerRuntime);
 
 // ── Singletons ────────────────────────────────────────────────────────────────
 
@@ -64,7 +60,7 @@ container.registerSingleton(UF2Drives);
 container.registerSingleton(FlashBrokerService);
 // One: it serializes each workflow's `hio compile`.
 container.registerSingleton(MpyCompiler);
-container.registerSingleton(ContainerTunnel);
+container.registerSingleton(WorkflowMachines);
 container.registerSingleton(DeviceWatcher);
 container.registerSingleton(LockManager);
 container.registerSingleton(TaskManager);
@@ -114,21 +110,11 @@ export const runDaemon = async (): Promise<void> => {
 	const configStore = container.resolve(ConfigStore);
 	const packageService = container.resolve(PackageService);
 	const workflowService = container.resolve(WorkflowService);
-	const usbTunnel = container.resolve(USBTunnel);
-	const containerTunnel = container.resolve(ContainerTunnel);
-	const containerRuntime = container.resolve(DockerRuntimeImpl);
 	const ws = container.resolve(SocketIOClient);
 
 	await configStore.initialize();
 	await packageService.initialize();
 	await workflowService.initialize();
-	// The tunnels listen only where the containers reach the host.
-	const tunnelHost = await containerRuntime.hostAddress();
-	await usbTunnel.initialize(tunnelHost);
-	await containerTunnel.initialize(tunnelHost);
-	await containerRuntime.ensureNetwork("henglos-internal", {
-		internal: true,
-	});
 
 	if (!(await container.resolve(CheckDriverLoggedUseCase).execute())) {
 		throw new Error("[auth] Driver not logged in. Run 'hio driver configure <baseUrl>' then 'hio driver login <pairToken> <name>' first.");

@@ -15,7 +15,7 @@ it with `uv publish`. It's in the era too.
 Everything else is `private` and never versioned here: the hosting and the
 studio (released as Docker images, tagged with the project's `vX.Y.Z`, so they
 carry the era through the tag), and the packages bundled into the CLI:
-`@henglosio/driver`, `@henglosio/shared`, `@henglosio/runner`, `@henglosio/rfc2217`.
+`@henglosio/driver`, `@henglosio/shared`, `@henglosio/rfc2217`.
 
 ## The era: one major for everything
 

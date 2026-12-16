@@ -2,7 +2,7 @@ import { inject, injectable } from "tsyringe";
 import { type DriverSyncWorkflowsInDTO } from "@henglosio/shared";
 
 import { WorkflowService } from "../../services/WorkflowService.service.js";
-import { IContainerRuntime } from "../../../domain/interfaces/IContainerRuntime.interface.js";
+import { IRuntime } from "../../../domain/interfaces/IRuntime.interface.js";
 import { CommandContext } from "../../../domain/entities/CommandContext.js";
 import { SyncWorkflowUseCase } from "./SyncWorkflow.use-case.js";
 import { createLogger } from "../../../infrastructure/logger/Logger.js";
@@ -20,7 +20,7 @@ export class SyncWorkflowsUseCase {
 	constructor(
 		private readonly workflowService: WorkflowService,
 		private readonly syncWorkflowUseCase: SyncWorkflowUseCase,
-		@inject("IContainerRuntime") private readonly containerRuntime: IContainerRuntime,
+		@inject("IRuntime") private readonly runtime: IRuntime,
 	) {}
 
 	async execute(workflows: DriverSyncWorkflowsInDTO['workflows'], ctx: CommandContext): Promise<boolean> {
@@ -30,7 +30,7 @@ export class SyncWorkflowsUseCase {
 		for (const local of await this.workflowService.list()) {
 			if (!incomingIds.has(local.id)) {
 				await this.workflowService.remove(local.id);
-				await this.containerRuntime.removeContainer(`henglosio-${local.id}`);
+				await this.runtime.destroy(local.id);
 			}
 		}
 

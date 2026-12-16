@@ -1,4 +1,3 @@
-import { pathToFileURL } from "url";
 import * as path from "path";
 import * as fs from "fs/promises";
 import { LineCounter, parseDocument, type Document } from "yaml";
@@ -96,7 +95,7 @@ export async function lintPackage(target: string): Promise<LintReport> {
 				const scriptPath = path.resolve(manifestDir, script);
 				if (!(await isFile(scriptPath))) {
 					error(manifestPath, `firmware.script: ${script} doesn't exist.`, lineOf(yaml, ["firmware", "script"]));
-				} else if (script.endsWith(".ts")) {
+				} else if (script.endsWith(".py")) {
 					const problem = await firmwareScriptProblem(scriptPath);
 					if (problem) error(scriptPath, problem);
 				}
@@ -283,20 +282,17 @@ function describe(issue: ZodError["issues"][number], at: PropertyKey[], data: un
 	return at.length ? `${formatPath(at)}: ${message}` : message;
 }
 
-// Why a board's firmware script can't be used, if it can't: it's loaded as Node
-// will load it in the image, so what Node can't run shows here too.
+// Why a board's firmware script can't be used, if it can't. Read, not run: it
+// runs in the board's image (Python, its tools), which this machine may not have
+// — so only what shows in the text: the functions the driver calls.
 async function firmwareScriptProblem(file: string): Promise<string | null> {
-	try {
-		const mod = await import(pathToFileURL(file).href) as { default?: { prepare?: unknown; build?: unknown; flash?: unknown } };
-		const firmware = mod.default;
-		if (typeof firmware?.prepare !== "function" || typeof firmware.flash !== "function"
-			|| (firmware.build !== undefined && typeof firmware.build !== "function")) {
-			return "It must export default { prepare, build?, flash } — prepare returning { mpyCross }.";
-		}
-		return null;
-	} catch (err) {
-		return `It can't be loaded: ${err instanceof Error ? err.message : String(err)}`;
-	}
+	const text = await fs.readFile(file, "utf-8").catch(() => null);
+	if (text === null) return "It can't be read.";
+	const defines = (name: string) => new RegExp(`^def\\s+${name}\\s*\\(`, "m").test(text);
+	const missing = ["prepare", "flash"].filter(name => !defines(name));
+	return missing.length
+		? `It must define ${missing.map(name => `${name}(ctx)`).join(" and ")} at the top level — prepare returning {"mpy_cross": ...}; build(ctx) is optional.`
+		: null;
 }
 
 /** The value as an object to read fields from — `{}` when it isn't one. */

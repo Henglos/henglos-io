@@ -278,15 +278,17 @@ firmware:
   # The MicroPython version it runs — the runtime is compiled for exactly it,
   # with the mpy-cross the script's prepare returns.
   micropython: 1.29.0
-  # The Docker image the build and the flash run in: any image with Node 24+,
-  # plus the tools your firmware script uses (git, make and a C compiler to
-  # build mpy-cross).
+  # The Docker image the build and the flash run in: any image with Python
+  # 3.10+, plus the tools your firmware script uses (git, make and a C compiler
+  # to build mpy-cross).
   image: your-org/your-board-workbench:1.0.0
-  # What builds and writes the firmware. The folder is up to you.
-  script: ./src/firmware.ts
+  # What builds and writes the firmware (Python, see hio-firmware). The folder
+  # is up to you.
+  script: ./src/firmware.py
   # How the firmware can be written, the preferred first — the studio offers
   # these, and the script gets the one picked as ctx.method: serial, uf2.
   methods: [serial]
+
 
 # Parameters of the firmware, if it has any: the studio shows a form, and the
 # script reads them from ctx.options, as text. Not for secrets.
@@ -300,51 +302,44 @@ firmware:
 #     choices: [4MB, 8MB, 16MB]
 `,
 
-		"src/firmware.ts": `import type { BoardFirmware, BoardBuildContext, BoardFlashContext, BoardPrepareContext } from "@henglosio/runner";
-import fs from "node:fs";
-import path from "node:path";
+		"src/firmware.py": `"""How MicroPython gets onto the board — run by the driver in the manifest's firmware.image.
 
-// The MicroPython the board runs — the official one, or a fork with a port of
-// your own.
-const MICROPYTHON_REPO = "https://github.com/micropython/micropython.git";
+ctx.run(command, args) runs a command of that image, ctx.log reports to the
+studio, ctx.cache is kept between runs and ctx.options holds the board's
+options (the manifest's \`options\`). Install hio-firmware for the types:
+pip install hio-firmware.
+"""
 
-// How MicroPython gets onto the board — run by hio in the manifest's
-// firmware.image. ctx.run(command, args) runs a command of that image, ctx.log
-// reports to the studio, ctx.cache is kept between runs and ctx.options holds
-// the board's options (the manifest's \`options\`).
-export default {
+from henglosio.firmware import BuildContext, Context, FlashContext, PrepareResult, micropython
 
-	// Sets up what build and flash need — sources, toolchains — in ctx.cache (the
-	// container is thrown away, the cache is kept), and returns the mpy-cross of
-	// the board's MicroPython: the runtime and the components are compiled with
-	// it. Runs once, until it succeeds, for this script, ctx.micropython and the
-	// options with \`scope: prepare\`; the studio shows it as its own phase.
-	async prepare(ctx: BoardPrepareContext) {
-		const micropython = path.join(ctx.cache, "micropython", "v" + ctx.micropython);
-		if (!fs.existsSync(path.join(micropython, ".git"))) {
-			await ctx.run("git", ["clone", "--depth", "1", "--branch", "v" + ctx.micropython, MICROPYTHON_REPO, micropython]);
-		}
-		await ctx.run("make", ["-C", path.join(micropython, "mpy-cross")]);
-		return { mpyCross: path.join(micropython, "mpy-cross", "build", "mpy-cross") };
-	},
 
-	// Optional — remove it to put the runtime on the board's filesystem as .mpy
-	// files: builds MicroPython ctx.micropython with ctx.freezeManifest (the
-	// port's frozen modules plus the runtime; ctx.runtimeManifest has the runtime
-	// alone) frozen in, into ctx.firmwareOutput.
-	async build(ctx: BoardBuildContext) {
-	},
+def prepare(ctx: Context) -> PrepareResult:
+    """Sets up what build and flash need — sources, toolchains — in ctx.cache (the
+    machine may not last, the cache does), and returns the mpy-cross of the
+    board's MicroPython: the runtime and the components are compiled with it.
+    Runs once, until it succeeds, for this script, ctx.micropython and the
+    options with \`scope: prepare\`; the studio shows it as its own phase."""
+    source = micropython.checkout(ctx)  # the official MicroPython — or a fork: repo=..., ref=...
+    return {"mpy_cross": micropython.mpy_cross(ctx, source)}
 
-	// Writes ctx.firmware — or, when there's none, the board's stock MicroPython —
-	// erasing the flash first when ctx.erase, by ctx.method (one of the manifest's
-	// firmware.methods, picked in the studio) through ctx.send: "serial" (write
-	// gets the port's url, at ctx.baudrate) or "uf2" (the driver copies the file
-	// to the board's drive). Left empty, the board must already run MicroPython
-	// ctx.micropython.
-	async flash(ctx: BoardFlashContext) {
-	},
 
-} satisfies BoardFirmware;
+# Optional — define it to freeze the runtime into the firmware, so it runs from
+# flash; without it, the runtime goes on the board's filesystem as .mpy files.
+# Builds MicroPython ctx.micropython with ctx.freeze_manifest (the port's frozen
+# modules plus the runtime; ctx.runtime_manifest has the runtime alone) frozen
+# in, into ctx.firmware_output.
+#
+# def build(ctx: BuildContext) -> None:
+#     ...
+
+
+def flash(ctx: FlashContext) -> None:
+    """Writes ctx.firmware — or, when there's none, the board's stock MicroPython
+    (micropython.stock(ctx, url)) — erasing the flash first when ctx.erase, by
+    ctx.method (one of the manifest's firmware.methods, picked in the studio)
+    through ctx.send: "serial" (write= gets the port's url, at ctx.baudrate) or
+    "uf2" (file=, which the driver copies to the board's drive). Left empty, the
+    board must already run MicroPython ctx.micropython."""
 `,
 
 		"src/board.schema.yaml": `name: ${displayName}
