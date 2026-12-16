@@ -27,21 +27,21 @@ let pendingQueue: Array<{
 	reject: (err: unknown) => void;
 }> = [];
 
-const LOGIN_PATH = "/auth/login";
-const SETUP_PATH = "/auth/setup";
+// Log in and sign up: one page, /auth (?mode=signup for the second).
+const AUTH_PATH = "/auth";
 
 async function handleAuthFailure(): Promise<void> {
 	removeCookie("accessToken");
 	removeCookie("refreshToken");
 
 	if (typeof window === "undefined") return;
-	if (window.location.pathname.startsWith(LOGIN_PATH) || window.location.pathname.startsWith(SETUP_PATH)) return;
+	if (window.location.pathname.startsWith(AUTH_PATH)) return;
 
 	try {
 		const { data } = await axios.get(`${BASE_URL}/auth/setup-status`);
-		window.location.href = data.hasUser ? LOGIN_PATH : SETUP_PATH;
+		window.location.href = data.hasUser ? AUTH_PATH : `${AUTH_PATH}?mode=signup`;
 	} catch {
-		window.location.href = LOGIN_PATH;
+		window.location.href = AUTH_PATH;
 	}
 }
 

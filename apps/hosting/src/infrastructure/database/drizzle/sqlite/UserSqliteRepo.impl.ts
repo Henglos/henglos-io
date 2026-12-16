@@ -5,8 +5,8 @@ import { Email } from '@/domain/value-object/Email';
 import { Username } from '@/domain/value-object/Username';
 import { Password } from '@/domain/value-object/Password';
 import { Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
-import { users } from './schema';
+import { eq, inArray } from 'drizzle-orm';
+import { accountPackages, driverPairTokens, drivers, packageLinks, users, workflows } from './schema';
 
 /** IUserRepository on SQLite: the `users` table. */
 @Injectable()
@@ -25,6 +25,8 @@ export class UserSqliteRepo implements IUserRepository {
 			row.updatedAt,
 			row.refreshToken ?? null,
 			row.refreshTokenExpiresAt ?? null,
+			row.hasPassword,
+			row.avatarUrl ?? null,
 		);
 	}
 
@@ -34,6 +36,8 @@ export class UserSqliteRepo implements IUserRepository {
 			username: user.username.getValue(),
 			email: user.email.getValue(),
 			password: user.password.getValue(),
+			hasPassword: user.hasPassword,
+			avatarUrl: user.avatarUrl,
 		}).returning());
 
 		return this.toDomain(_user);
@@ -93,6 +97,8 @@ export class UserSqliteRepo implements IUserRepository {
 			username: user.username.getValue(),
 			email: user.email.getValue(),
 			password: user.password.getValue(),
+			hasPassword: user.hasPassword,
+			avatarUrl: user.avatarUrl,
 			updatedAt: user.updatedAt,
 			refreshToken: user.refreshToken,
 			refreshTokenExpiresAt: user.refreshTokenExpiresAt,
@@ -100,9 +106,21 @@ export class UserSqliteRepo implements IUserRepository {
 
 	}
 
+	// Everything of theirs goes with it, in one transaction — children first,
+	// as the foreign keys want: workflows (their components and files cascade),
+	// the links to their account packages, those, their drivers and pairing
+	// tokens; credentials cascade.
 	async delete(id: string): Promise<void> {
 
-		await this.database.connection((db) => db.delete(users).where(eq(users.id, id)));
+		await this.database.connection(async (db) => db.transaction((tx) => {
+			const owned = tx.select({ id: accountPackages.id }).from(accountPackages).where(eq(accountPackages.userId, id));
+			tx.delete(workflows).where(eq(workflows.userId, id)).run();
+			tx.delete(packageLinks).where(inArray(packageLinks.accountPackageId, owned)).run();
+			tx.delete(accountPackages).where(eq(accountPackages.userId, id)).run();
+			tx.delete(driverPairTokens).where(eq(driverPairTokens.userId, id)).run();
+			tx.delete(drivers).where(eq(drivers.userId, id)).run();
+			tx.delete(users).where(eq(users.id, id)).run();
+		}));
 
 	}
 

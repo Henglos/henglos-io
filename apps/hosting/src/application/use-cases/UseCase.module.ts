@@ -5,10 +5,12 @@ import { DatabaseModule } from "@/infrastructure/database/Database.module";
 
 import { RegisterUserUseCase } from "./auth/RegisterUser.use-case";
 import { SyncDefaultPackagesUseCase } from "./package/SyncDefaultPackages.use-case";
+import { GetAuthProvidersUseCase } from "./auth/GetAuthProviders.use-case";
 import { LoginUserUseCase } from "./auth/LoginUser.use-case";
 import { RefreshTokenUseCase } from "./auth/RefreshToken.use-case";
 import { GetSetupStatusUseCase } from "./auth/GetSetupStatus.use-case";
 import { DeleteAccountUseCase } from "./account/DeleteAccount.use-case";
+import { ChangePasswordUseCase } from "./account/ChangePassword.use-case";
 
 import { DeleteDriverUseCase } from "./driver/DeleteDriver.use-case";
 
@@ -83,11 +85,13 @@ import { DeleteCredentialUseCase } from "./credential/DeleteCredential.use-case"
 
 		GetMeAccountUseCase,
 		DeleteAccountUseCase,
+		ChangePasswordUseCase,
 
 		RegisterUserUseCase,
 		LoginUserUseCase,
 		RefreshTokenUseCase,
 		GetSetupStatusUseCase,
+		GetAuthProvidersUseCase,
 
 		CreateWorkflowUseCase,
 		GetWorkflowUseCase,
@@ -157,11 +161,13 @@ import { DeleteCredentialUseCase } from "./credential/DeleteCredential.use-case"
 
 		GetMeAccountUseCase,
 		DeleteAccountUseCase,
+		ChangePasswordUseCase,
 
 		RegisterUserUseCase,
 		LoginUserUseCase,
 		RefreshTokenUseCase,
 		GetSetupStatusUseCase,
+		GetAuthProvidersUseCase,
 
 		CreateWorkflowUseCase,
 		GetWorkflowUseCase,

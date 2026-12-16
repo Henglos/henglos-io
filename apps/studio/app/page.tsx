@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { getCookie } from "@shared/lib/cookies";
 import { getSetupStatus } from "@shared/api";
+import { authPath } from "@/features/auth/AuthFeature";
 
 export default function RootPage() {
 
@@ -21,9 +22,10 @@ export default function RootPage() {
 
 			try {
 				const { hasUser } = await getSetupStatus();
-				router.replace(hasUser ? "/auth/login" : "/auth/setup");
+				// No account yet: the first one is made — /auth opens on Sign up.
+				router.replace(authPath(hasUser ? "login" : "signup"));
 			} catch {
-				router.replace("/auth/login");
+				router.replace(authPath("login"));
 			}
 
 		};

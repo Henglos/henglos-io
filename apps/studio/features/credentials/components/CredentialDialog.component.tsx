@@ -4,6 +4,7 @@ import { Button, Dialog, Input, Select, Text } from "@henglosio/ui";
 import { KeyRound, Loader2, Lock, X } from "lucide-react";
 import type { CredentialOut, CredentialTypeOut } from "@henglosio/shared";
 import { createCredential, listCredentialTypes, updateCredential } from "@shared/api";
+import { LabeledField } from "@/shared/components/LabeledField.component";
 
 type CredentialDialogProps = {
 	open: boolean;
@@ -120,31 +121,37 @@ export const CredentialDialog: React.FC<CredentialDialogProps> = ({ open, onClos
 							<>
 								{type.description && <Text variant="low" size="xs">{type.description}</Text>}
 
-								<Input.Root>
-									<Input.Label>Name</Input.Label>
-									<Input.Field value={name} onChange={event => setName(event.target.value)} placeholder={`e.g. ${type.displayName} at home`} />
-								</Input.Root>
+								<LabeledField label="Name" htmlFor="credential-name">
+									<Input.Root>
+										<Input.Field id="credential-name" value={name} onChange={event => setName(event.target.value)} placeholder={`e.g. ${type.displayName} at home`} />
+									</Input.Root>
+								</LabeledField>
 
 								{type.fields.map(field => {
 									const saved = field.secret && credential?.secretsSet.includes(field.name);
 									return (
 										<div key={field.name} className="flex flex-col gap-1">
-											<Input.Root>
-												<Input.Label>
+											<LabeledField
+												htmlFor={`credential-${field.name}`}
+												label={
 													<span className="inline-flex items-center gap-1">
 														{field.displayName}
 														{field.required && <span className="text-danger">*</span>}
 														{field.secret && <Lock size={10} className="text-fg-muted" />}
 													</span>
-												</Input.Label>
-												<Input.Field
-													type={field.secret ? "password" : field.type === "number" ? "number" : "text"}
-													autoComplete={field.secret ? "new-password" : "off"}
-													value={values[field.name] ?? ""}
-													onChange={event => setValues(prev => ({ ...prev, [field.name]: event.target.value }))}
-													placeholder={saved ? "•••••••• saved — type to replace" : field.placeholder}
-												/>
-											</Input.Root>
+												}
+											>
+												<Input.Root>
+													<Input.Field
+														id={`credential-${field.name}`}
+														type={field.secret ? "password" : field.type === "number" ? "number" : "text"}
+														autoComplete={field.secret ? "new-password" : "off"}
+														value={values[field.name] ?? ""}
+														onChange={event => setValues(prev => ({ ...prev, [field.name]: event.target.value }))}
+														placeholder={saved ? "•••••••• saved — type to replace" : field.placeholder}
+													/>
+												</Input.Root>
+											</LabeledField>
 											{field.description && <Text variant="low" size="xs">{field.description}</Text>}
 										</div>
 									);

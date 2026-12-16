@@ -9,6 +9,9 @@ type CreateUserInput = {
 	email: string;
 	username: string;
 	password: string;
+	/** False when `password` is a random one nobody knows (an account made through a provider). */
+	hasPassword?: boolean;
+	avatarUrl?: string | null;
 
 };
 
@@ -32,6 +35,12 @@ export class User {
 		/** The hash of the current refresh token — never the token itself. */
 		public refreshToken: string | null = null,
 		public refreshTokenExpiresAt: Date | null = null,
+
+		/** Whether its owner knows the password — false for one made through a provider (Clerk). */
+		public hasPassword: boolean = true,
+
+		/** The sign-in provider's picture of them — null without one. */
+		public avatarUrl: string | null = null,
 	) {}
 
 	/**
@@ -58,6 +67,10 @@ export class User {
 			password,
 			now,
 			now,
+			null,
+			null,
+			input.hasPassword ?? true,
+			input.avatarUrl ?? null,
 		);
 	}
 
@@ -71,7 +84,16 @@ export class User {
 	/** @param newPassword The new password, in the clear — it's hashed here. */
 	public async changePassword(newPassword: string): Promise<void> {
 		this.password = await Password.create(newPassword);
+		this.hasPassword = true;
 		this.touch();
+	}
+
+	/** @returns Whether it changed. */
+	public setAvatarUrl(url: string | null): boolean {
+		if (url === this.avatarUrl) return false;
+		this.avatarUrl = url;
+		this.touch();
+		return true;
 	}
 
 	public changeUsername(username: string): void {

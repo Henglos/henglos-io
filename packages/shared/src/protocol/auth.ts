@@ -34,7 +34,16 @@ export const SetupStatusOutSchema = zod.object({
 	hasUser: zod.boolean(),
 });
 
-/** POST /auth/register — the installation's first (and only) user. */
+/**
+ * GET /auth/providers — the ways to sign in besides email and password:
+ * Clerk's (its publishable key, for the studio's ClerkProvider, and the OAuth
+ * providers to show a button for: google, github…), or null.
+ */
+export const AuthProvidersOutSchema = zod.object({
+	clerk: zod.object({ publishableKey: zod.string(), providers: zod.array(zod.string()) }).nullable(),
+});
+
+/** POST /auth/register — a new account (anyone may sign up). */
 export type RegisterUserIn = zod.infer<typeof RegisterUserInSchema>;
 /** POST /auth/register — the account was made. */
 export type RegisterUserOut = zod.infer<typeof RegisterUserOutSchema>;
@@ -46,3 +55,5 @@ export type RefreshTokenIn = zod.infer<typeof RefreshTokenInSchema>;
 export type RefreshTokenOut = zod.infer<typeof RefreshTokenOutSchema>;
 /** GET /auth/setup-status — whether the installation has its user yet. */
 export type SetupStatusOut = zod.infer<typeof SetupStatusOutSchema>;
+/** GET /auth/providers — Clerk's key and providers when it's set up, null otherwise. */
+export type AuthProvidersOut = zod.infer<typeof AuthProvidersOutSchema>;

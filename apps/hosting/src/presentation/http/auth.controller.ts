@@ -6,6 +6,7 @@ import { LoginUserUseCase } from '@/application/use-cases/auth/LoginUser.use-cas
 import { RegisterUserUseCase } from '@/application/use-cases/auth/RegisterUser.use-case';
 import { RefreshTokenUseCase } from '@/application/use-cases/auth/RefreshToken.use-case';
 import { GetSetupStatusUseCase } from '@/application/use-cases/auth/GetSetupStatus.use-case';
+import { GetAuthProvidersUseCase } from '@/application/use-cases/auth/GetAuthProviders.use-case';
 import {
 	RegisterUserInSchema,
 	type RegisterUserIn,
@@ -15,9 +16,10 @@ import {
 	type RefreshTokenIn,
 	type RefreshTokenOut,
 	type SetupStatusOut,
+	type AuthProvidersOut,
 } from '@henglosio/shared';
 
-/** /io/api/v1/auth — setting the installation up, signing in, keeping the session. No token needed. */
+/** /io/api/v1/auth — signing up, signing in (email and password, or Clerk), keeping the session. No token needed. */
 @Controller('/auth')
 export class AuthController {
 	constructor(
@@ -25,6 +27,7 @@ export class AuthController {
 		private readonly registerUseCase: RegisterUserUseCase,
 		private readonly refreshTokenUseCase: RefreshTokenUseCase,
 		private readonly getSetupStatusUseCase: GetSetupStatusUseCase,
+		private readonly getAuthProvidersUseCase: GetAuthProvidersUseCase,
 	) {}
 
 	/** GET /auth/setup-status — whether the installation has its user yet (also the Docker healthcheck). */
@@ -33,7 +36,13 @@ export class AuthController {
 		return this.getSetupStatusUseCase.execute();
 	}
 
-	/** POST /auth/register — creates the installation's user (once). */
+	/** GET /auth/providers — the ways to sign in besides email and password (Clerk's publishable key, or null). */
+	@Get('/providers')
+	providers(): AuthProvidersOut {
+		return this.getAuthProvidersUseCase.execute();
+	}
+
+	/** POST /auth/register — creates an account (anyone may). */
 	@Post('/register')
 	@Throttle({ default: AUTH_RATE_LIMIT })
 	async register(
@@ -48,7 +57,8 @@ export class AuthController {
 	}
 
 	/**
-	 * POST /auth/login/:provider — signs in with a strategy ("local": `{ email, password }`).
+	 * POST /auth/login/:provider — signs in with a strategy ("local": `{ email, password }`;
+	 * "clerk": `{ token }`, Clerk's session token — the account is made the first time).
 	 * Answers an access token and a refresh token.
 	 */
 	@Post('/login/:provider')

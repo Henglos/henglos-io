@@ -4,7 +4,6 @@ const ERROR_MESSAGES: Record<string, string> = {
 	// ── auth ──────────────────────────────────────────────────────────────────
 	email_already_exists:         "This email is already in use.",
 	username_already_exists:      "This username is already in use.",
-	user_alredy_registerd:        "This account is already registered.",
 	wrong_auth_credentials:       "Wrong email or password.",
 	invalid_email:                "Invalid email.",
 	invalid_password:             "Invalid password.",
@@ -17,6 +16,11 @@ const ERROR_MESSAGES: Record<string, string> = {
 	expired_token:                "Your session expired. Sign in again.",
 	user_not_found:               "Your account wasn't found. Sign in again.",
 	invalid_auth_strategy:        "Invalid authentication method.",
+	invalid_provider_token:       "The sign-in didn't go through. Try again.",
+	provider_email_not_verified:  "Verify your email with the sign-in provider first.",
+	wrong_current_password:       "The current password is wrong.",
+	password_not_set:             "This account signs in with a provider — change the password there.",
+	account_delete_not_confirmed: "That doesn't match — the account wasn't deleted.",
 	operation_not_permitted:      "You don't have permission to do this.",
 
 	// ── workflow ──────────────────────────────────────────────────────────────

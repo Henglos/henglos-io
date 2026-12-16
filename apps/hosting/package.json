@@ -25,6 +25,7 @@
     "test:e2e": "jest --config ./test/jest-e2e.json"
   },
   "dependencies": {
+    "@clerk/backend": "^3.39.1",
     "@henglosio/shared": "workspace:*",
     "@henglosio/workflow": "workspace:*",
     "@hocuspocus/server": "4.7.0",

@@ -74,6 +74,22 @@ export const EnvSchema = zod.object({
 	// few hours. On unless HIO_UPDATE_CHECK=false|0|off|no.
 	HIO_UPDATE_CHECK: zod.string().optional().transform(flag),
 
+	// Clerk (clerk.com) — signing in with the providers turned on in its
+	// dashboard (Google, GitHub…). Both keys, or neither: unset, only email and
+	// password. The publishable key goes to the studio (GET /auth/providers).
+	HIO_CLERK_SECRET_KEY: zod.string().optional(),
+	HIO_CLERK_PUBLISHABLE_KEY: zod.string().optional(),
+	// The origins a Clerk session may come from (comma-separated) — the
+	// studio's. Unset: HIO_PUBLIC_URL's.
+	HIO_CLERK_AUTHORIZED_PARTIES: zod.string().optional(),
+	// The studio's sign-in buttons, in order (comma-separated Clerk OAuth
+	// providers: google, github, microsoft…) — each must be on in Clerk's
+	// dashboard too.
+	HIO_CLERK_PROVIDERS: zod.string().regex(/^[a-z_]+(,[a-z_]+)*$/, "A comma-separated list of Clerk OAuth providers, like google,github").default("google"),
+
+}).refine(env => !env.HIO_CLERK_SECRET_KEY === !env.HIO_CLERK_PUBLISHABLE_KEY, {
+	message: "Set both HIO_CLERK_SECRET_KEY and HIO_CLERK_PUBLISHABLE_KEY, or neither",
+	path: ["HIO_CLERK_SECRET_KEY"],
 });
 
 // An on/off env value: off for false / 0 / off / no (any case), on otherwise — unset is on.

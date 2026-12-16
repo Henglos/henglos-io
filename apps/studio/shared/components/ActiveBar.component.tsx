@@ -2,10 +2,15 @@
 import { Avatar, Button } from "@henglosio/ui";
 import { Computer, KeyRound, LayoutGrid, Package, ScrollText } from "lucide-react";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { getAccount } from "@shared/api";
+import { initialsOf } from "@shared/lib/initials";
 
 const DOCS_URL = "https://docs.henglos.com/henglos-io";
 
 export const ActivityBar = () => {
+
+	const { data: account } = useQuery({ queryKey: ["account"], queryFn: getAccount, staleTime: 5 * 60_000 });
 
 	return (
 
@@ -65,6 +70,13 @@ export const ActivityBar = () => {
 						</Button.Icon>
 					</Button.Root>
 				</a>
+
+				<Link href={"/account"} title={account ? `${account.username} — account` : "Account"} className="flex justify-center pt-1">
+					<Avatar.Root size="sm" className="cursor-pointer hover:border-line transition-colors">
+						<Avatar.Fallback className="text-[10px]">{account ? initialsOf(account.username) : ""}</Avatar.Fallback>
+						<Avatar.Image src={account?.avatarUrl} />
+					</Avatar.Root>
+				</Link>
 
 			</div>
 

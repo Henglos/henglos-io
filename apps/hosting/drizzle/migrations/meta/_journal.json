@@ -29,6 +29,20 @@
       "when": 1794949585149,
       "tag": "0003_drop_driver_hwid",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797455672091,
+      "tag": "0004_account_has_password",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797456786221,
+      "tag": "0005_account_avatar_url",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,8 @@ import { AuthService } from "@/application/services/Auth.service";
 import { TokenService } from "@/application/services/Token.service";
 import { type IUserRepository } from "@/domain/repositories/IUserRepository.repo";
 import { Inject, Injectable } from "@nestjs/common";
+import { User } from "@/domain/entities/User";
+import { RegisterUserUseCase } from "./RegisterUser.use-case";
 
 /** How long a sign-in lasts without being refreshed: 30 days. */
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -20,6 +22,7 @@ export class LoginUserUseCase {
 		private readonly tokenService: TokenService,
 		@Inject('IUserRepository')
 		private readonly userRepository: IUserRepository,
+		private readonly registerUser: RegisterUserUseCase,
 	) {}
 
 	/**
@@ -29,7 +32,9 @@ export class LoginUserUseCase {
 	 */
 	async execute(type: string, input: unknown): Promise<{ accessToken: string; refreshToken: string }> {
 
-		const user = await this.authService.authenticate(type, input);
+		// An identity provider's user signing in for the first time gets an account.
+		const result = await this.authService.authenticate(type, input);
+		const user = result instanceof User ? result : await this.registerUser.forIdentity(result.signUp.email, result.signUp.name, result.signUp.avatarUrl);
 
 		const accessToken = this.tokenService.generate(user);
 		const rawRefreshToken = this.tokenService.generateRefreshToken();

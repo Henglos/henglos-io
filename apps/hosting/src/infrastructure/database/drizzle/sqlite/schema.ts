@@ -5,12 +5,18 @@ import { sqliteTable, text, integer, blob, primaryKey, unique } from 'drizzle-or
 // `npm run db:generate -- --name <what>` — see drizzle/migrations.
 
 // The user accounts. `password` is its argon2id hash; `refresh_token` the
-// SHA-256 of the current session's refresh token.
+// SHA-256 of the current session's refresh token. `has_password` is false for
+// an account made through a provider (Clerk): its password is random, unknown.
+// `avatar_url`, the provider's picture of them (Google's, GitHub's…), kept
+// fresh at each sign-in through it; null without one.
+// Deleting one deletes everything of theirs (UserSqliteRepo.delete).
 export const users = sqliteTable('users', {
 	id: text('id', { length: 36 }).primaryKey().$defaultFn(() => crypto.randomUUID()),
 	username: text('username', { length: 30 }).notNull().unique(),
 	email: text('email', { length: 254 }).notNull().unique(),
 	password: text('password', { length: 255 }).notNull(),
+	hasPassword: integer('has_password', { mode: 'boolean' }).notNull().default(true),
+	avatarUrl: text('avatar_url', { length: 2048 }),
 
 	refreshToken: text('refresh_token', { length: 64 }).unique(),
 	refreshTokenExpiresAt: integer('refresh_token_expires_at', { mode: 'timestamp' }),

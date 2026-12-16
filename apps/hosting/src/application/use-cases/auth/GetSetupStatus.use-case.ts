@@ -3,8 +3,8 @@ import { type IUserRepository } from "@/domain/repositories/IUserRepository.repo
 import type { SetupStatusOut } from "@henglosio/shared";
 
 /**
- * Whether the installation is set up — it has its user. The studio shows the
- * setup page (create the account) until it has, the sign-in page after.
+ * Whether the installation has an account yet. The studio's /auth opens on
+ * Sign up until it has one, on Log in after.
  */
 @Injectable()
 export class GetSetupStatusUseCase {
