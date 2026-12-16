@@ -9,7 +9,7 @@ export interface LabelProps extends React.HTMLAttributes<HTMLDivElement> {
 export const Label: React.FC<LabelProps> = ({ children, className, ...props }) => (
 	<div
 		className={cn(
-			"flex items-center justify-center text-fg-muted px-2 text-sm",
+			"flex items-center justify-center text-fg-muted px-2 text-sm whitespace-nowrap",
 			className
 		)}
 		{...props}
