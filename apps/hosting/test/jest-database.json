@@ -1,0 +1,10 @@
+{
+  "//": "The repositories against every database (test/infrastructure/DatabaseRepositories.spec.ts) — apart, since PGlite needs node's --experimental-vm-modules, which the other suites can't run under. `pnpm test` runs both.",
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "..",
+  "roots": ["<rootDir>/test"],
+  "testRegex": "DatabaseRepositories\\.spec\\.ts$",
+  "transform": { "^.+\\.(t|j)s$": "ts-jest" },
+  "moduleNameMapper": { "^@/(.*)$": "<rootDir>/src/$1" },
+  "testEnvironment": "node"
+}

@@ -60,5 +60,6 @@ ENV HIO_VERSION=${HIO_VERSION}
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
 	CMD node -e "fetch('http://127.0.0.1:' + process.env.HIO_PORT + '/io/api/v1/auth/setup-status').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
 
-# The pending migrations (drizzle/migrations) first, then the server.
+# The pending migrations first (drizzle/migrations for SQLite, drizzle/postgres
+# for PostgreSQL — by HIO_DATABASE_PROVIDER), then the server.
 CMD ["sh", "-c", "./node_modules/.bin/drizzle-kit migrate && exec node dist/src/main.js"]

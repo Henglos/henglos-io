@@ -18,7 +18,8 @@
     "db:studio": "dotenv -e .env -- drizzle-kit studio",
     "db:resync-schemas": "node scripts/resync-local-schemas.mjs",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
-    "test": "jest",
+    "test": "jest && pnpm test:database",
+    "test:database": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/jest-database.json",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
@@ -54,6 +55,7 @@
     "opossum": "^9.0.0",
     "p-retry": "^8.0.0",
     "pacote": "^21.5.0",
+    "pg": "^8.23.1",
     "posthog-node": "5.59.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
@@ -66,6 +68,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@eslint/eslintrc": "^3.2.0",
     "@eslint/js": "^9.18.0",
     "@nestjs/cli": "^11.0.0",
@@ -77,6 +80,7 @@
     "@types/multer": "^2.1.0",
     "@types/node": "^22.10.7",
     "@types/opossum": "^8.1.9",
+    "@types/pg": "^8.23.1",
     "@types/supertest": "^6.0.2",
     "@types/ws": "^8.18.2",
     "eslint": "^9.18.0",
@@ -107,6 +111,10 @@
       "<rootDir>/test"
     ],
     "testRegex": ".*\\.spec\\.ts$",
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "DatabaseRepositories\\.spec\\.ts$"
+    ],
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
     },

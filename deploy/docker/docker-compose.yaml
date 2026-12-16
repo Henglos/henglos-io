@@ -21,9 +21,30 @@ services:
       HIO_TELEMETRY: ${HIO_TELEMETRY:-true}
       # Caddy is in front: the rate limit reads the client's address from it.
       HIO_TRUST_PROXY: 1
+      # PostgreSQL instead of SQLite (the default, in hio-data): point at your
+      # server — or uncomment the postgres service below, and these two.
+      # HIO_DATABASE_PROVIDER: postgresql
+      # HIO_DATABASE_URL: postgres://hio:${HIO_POSTGRES_PASSWORD}@postgres:5432/hio
     volumes:
       # The database (SQLite) and the installation's id.
       - hio-data:/data
+    # depends_on:
+    #   postgres:
+    #     condition: service_healthy
+
+  # postgres:
+  #   image: postgres:17-alpine
+  #   restart: unless-stopped
+  #   environment:
+  #     POSTGRES_USER: hio
+  #     POSTGRES_DB: hio
+  #     POSTGRES_PASSWORD: ${HIO_POSTGRES_PASSWORD:?set HIO_POSTGRES_PASSWORD in .env (openssl rand -hex 32)}
+  #   volumes:
+  #     - hio-postgres:/var/lib/postgresql/data
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U hio -d hio"]
+  #     interval: 5s
+  #     retries: 10
 
   studio:
     image: henglosio/studio:${HIO_VERSION:-latest}
@@ -54,5 +75,6 @@ services:
 
 volumes:
   hio-data:
+  # hio-postgres:
   caddy-data:
   caddy-config:

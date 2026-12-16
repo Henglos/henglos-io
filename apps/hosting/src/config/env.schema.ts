@@ -13,7 +13,8 @@ export const EnvSchema = zod.object({
 	// The address it's reached at from outside.
 	HIO_PUBLIC_URL: zod.string().default("https://hio.localhost"),
 
-	// The database: only `sqlite` is implemented, at HIO_DATABASE_URL (`file:<path>`).
+	// The database: `sqlite`, at HIO_DATABASE_URL `file:<path>` — or
+	// `postgresql`, at `postgres://user:password@host:5432/db` (`?sslmode=require`…).
 	HIO_DATABASE_PROVIDER: zod.enum(['sqlite', 'postgresql']),
 	HIO_DATABASE_URL: zod.coerce.string(),
 
@@ -87,6 +88,9 @@ export const EnvSchema = zod.object({
 	// dashboard too.
 	HIO_CLERK_PROVIDERS: zod.string().regex(/^[a-z_]+(,[a-z_]+)*$/, "A comma-separated list of Clerk OAuth providers, like google,github").default("google"),
 
+}).refine(env => env.HIO_DATABASE_PROVIDER !== 'postgresql' || /^postgres(ql)?:\/\//.test(env.HIO_DATABASE_URL), {
+	message: "With HIO_DATABASE_PROVIDER=postgresql, HIO_DATABASE_URL is postgres://user:password@host:5432/db",
+	path: ["HIO_DATABASE_URL"],
 }).refine(env => !env.HIO_CLERK_SECRET_KEY === !env.HIO_CLERK_PUBLISHABLE_KEY, {
 	message: "Set both HIO_CLERK_SECRET_KEY and HIO_CLERK_PUBLISHABLE_KEY, or neither",
 	path: ["HIO_CLERK_SECRET_KEY"],
