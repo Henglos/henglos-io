@@ -600,14 +600,13 @@ importers:
   packages/library/components/WiFi: {}
 
   packages/machine:
-    dependencies:
-      '@vshymanskyy/mpy-cross-wasm':
-        specifier: https://github.com/vshymanskyy/mpy-cross-wasm/releases/download/v1.2.0/vshymanskyy-mpy-cross-wasm-1.2.0.tgz
-        version: https://github.com/vshymanskyy/mpy-cross-wasm/releases/download/v1.2.0/vshymanskyy-mpy-cross-wasm-1.2.0.tgz
     devDependencies:
       '@types/node':
         specifier: ^22.19.11
         version: 22.20.1
+      '@vshymanskyy/mpy-cross-wasm':
+        specifier: https://github.com/vshymanskyy/mpy-cross-wasm/releases/download/v1.2.0/vshymanskyy-mpy-cross-wasm-1.2.0.tgz
+        version: https://github.com/vshymanskyy/mpy-cross-wasm/releases/download/v1.2.0/vshymanskyy-mpy-cross-wasm-1.2.0.tgz
       tsdown:
         specifier: ^0.22.3
         version: 0.22.7(oxc-resolver@11.24.2)(tsx@4.23.1)(typescript@5.9.3)
@@ -14165,9 +14164,9 @@ snapshots:
       obug: 2.1.4
       std-env: 4.2.0
       tinyrainbow: 3.1.0
-      vitest: 4.1.10(@types/node@22.20.1)(@vitest/browser-playwright@4.1.10)(@vitest/coverage-v8@4.1.10)(vite@8.1.4(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.23.1)(yaml@2.9.1))
+      vitest: 4.1.10(@types/node@22.20.1)(@vitest/browser-playwright@4.1.10)(@vitest/coverage-v8@4.1.10)(vite@8.1.4(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.23.1)(yaml@2.9.0))
     optionalDependencies:
-      '@vitest/browser': 4.1.10(vite@8.1.4(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.23.1)(yaml@2.9.1))(vitest@4.1.10)
+      '@vitest/browser': 4.1.10(vite@8.1.4(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.23.1)(yaml@2.9.0))(vitest@4.1.10)
     optional: true
 
   '@vitest/expect@3.2.4':

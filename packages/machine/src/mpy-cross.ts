@@ -1,6 +1,10 @@
 // @henglosio/machine/mpy-cross — mpy-cross in WebAssembly (@vshymanskyy/mpy-cross-wasm),
 // as compileRuntime's ModuleCompiler. Its own entry: only what compiles in the
 // browser loads it (and its .wasm), not the driver.
+//
+// The wasm package is only a devDependency here: whoever imports this entry
+// depends on it itself (the studio does). It isn't on npm — a release URL —
+// and pnpm refuses such a dependency of a dependency (blockExoticSubdeps).
 
 import { abiForMicropython, compile, preload, type AbiVersion } from "@vshymanskyy/mpy-cross-wasm";
 import type { ModuleCompiler } from "./runtime/compileRuntime.js";
