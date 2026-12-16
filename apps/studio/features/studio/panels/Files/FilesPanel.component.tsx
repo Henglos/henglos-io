@@ -9,9 +9,11 @@ import { isAxiosError } from "axios";
 import clsx from "clsx";
 import Editor, { type Monaco, type OnMount } from "@monaco-editor/react";
 import type { FsEntry, FsListOut, FsReadOut } from "@henglosio/shared";
-import { deleteBoardFile, listBoardFiles, makeBoardFolder, readBoardFile, renameBoardFile, writeBoardFile } from "@shared/api";
 import { WorkflowAtom } from "../../store/workflow.store";
-import { DeviceSelectionAtom, DriverConnectionAtom } from "../../store/driver.store";
+import { BrowserSelectedAtom, DeviceSelectionAtom, DriverConnectionAtom } from "../../store/driver.store";
+import { browserPort } from "../../features/browser-runtime/browserPorts";
+import { useWebSerial } from "../../features/browser-runtime/useWebSerial";
+import { browserFiles, driverFiles, type BoardFiles } from "./boardFiles";
 import { defineHenglosMonacoTheme, HENGLOS_MONACO_THEME } from "../../features/code-editor/henglosMonacoTheme";
 
 // Bytes of a binary file shown as hex — the rest is in the download.
@@ -187,8 +189,18 @@ export const FilesPanel: React.FC<{ visible: boolean }> = ({ visible }) => {
 	const uploadRef = useRef<HTMLInputElement>(null);
 	const saveRef = useRef<() => void>(() => {});
 
-	const unavailable = !driver ? "Connect a driver" : !device ? "Pick a board" : !workflow ? "Open a workflow" : null;
-	const target = driver && device && workflow ? { driverId: driver.id, workflowId: workflow.id, port: device.port } : null;
+	// The board's files through the driver picked — or, the browser picked, over Web Serial.
+	const browserSelected = useAtomValue(BrowserSelectedAtom);
+	const webSerial = useWebSerial();
+	const port = browserSelected && device ? browserPort(device) : null;
+	const unavailable = browserSelected
+		? !webSerial ? "Use Chrome or Edge (Web Serial)" : !device || !port ? "Pick a board" : null
+		: !driver ? "Connect a driver" : !device ? "Pick a board" : !workflow ? "Open a workflow" : null;
+	const target = useMemo<BoardFiles | null>(() =>
+		browserSelected
+			? port && device ? browserFiles(port, device.port) : null
+			: driver && device && workflow ? driverFiles(driver.id, workflow.id, device.port) : null,
+	[browserSelected, port, device, driver, workflow]);
 
 	const contents = useMemo(() => {
 		if (!file) return null;
@@ -214,14 +226,14 @@ export const FilesPanel: React.FC<{ visible: boolean }> = ({ visible }) => {
 
 	const refresh = useCallback(async () => {
 		if (!target) return;
-		const out = await run("Reading the board…", () => listBoardFiles(target.driverId, target.workflowId, target.port));
+		const out = await run("Reading the board…", () => target.list());
 		if (out) setListing(out);
-	}, [target?.driverId, target?.workflowId, target?.port, run]);
+	}, [target, run]);
 
 	// Read once, the first time it shows for this board.
 	const [readFor, setReadFor] = useState<string | null>(null);
 	useEffect(() => {
-		const key = target ? `${target.driverId}:${target.port}` : null;
+		const key = target?.key ?? null;
 		if (!visible || !key || key === readFor) return;
 		setReadFor(key);
 		setListing(null);
@@ -237,7 +249,7 @@ export const FilesPanel: React.FC<{ visible: boolean }> = ({ visible }) => {
 		if (!target) return;
 		setFile(null);
 		setDraft(null);
-		const out = await run(`Reading ${path}…`, () => readBoardFile(target.driverId, target.workflowId, target.port, path));
+		const out = await run(`Reading ${path}…`, () => target.read(path));
 		if (!out) return;
 		setFile(out);
 		const text = out.truncated ? null : asText(decode(out.data));
@@ -264,7 +276,7 @@ export const FilesPanel: React.FC<{ visible: boolean }> = ({ visible }) => {
 		if (!target || !file || draft === null || !dirty) return;
 		const blob = new Blob([draft]);
 		if (blob.size > MAX_WRITE) return setError(`Files go up to ${size(MAX_WRITE)}`);
-		const out = await run(`Saving ${file.path}…`, () => writeBoardFile(target.driverId, target.workflowId, target.port, file.path, blob));
+		const out = await run(`Saving ${file.path}…`, () => target.write(file.path, blob));
 		if (!out) return;
 		setListing(out);
 		// What's on the board now is what was saved.
@@ -283,7 +295,7 @@ export const FilesPanel: React.FC<{ visible: boolean }> = ({ visible }) => {
 			const there = find(tree, path);
 			if (there?.dir) { setError(`A folder is called ${picked.name} there already`); continue; }
 			if (there && !window.confirm(`${path} is on the board already — replace it?`)) continue;
-			const out = await run(`Uploading ${picked.name} (${size(picked.size)})…`, () => writeBoardFile(target.driverId, target.workflowId, target.port, path, picked));
+			const out = await run(`Uploading ${picked.name} (${size(picked.size)})…`, () => target.write(path, picked));
 			if (!out) return;
 			tree = out.tree;
 			setListing(out);
@@ -299,7 +311,7 @@ export const FilesPanel: React.FC<{ visible: boolean }> = ({ visible }) => {
 			? "\n\nIt's part of the Henglos runtime on the board — without it the board may not work until you Flash it again (or, for /components and /files, the next Play puts them back)."
 			: "";
 		if (!window.confirm(`Delete ${what}? This can't be undone.${warning}`)) return;
-		const out = await run(`Deleting ${selection.path}…`, () => deleteBoardFile(target.driverId, target.workflowId, target.port, selection.path));
+		const out = await run(`Deleting ${selection.path}…`, () => target.remove(selection.path));
 		if (!out) return;
 		setListing(out);
 		if (selected && (selected.path === selection.path || selected.path.startsWith(selection.path + "/"))) {
@@ -321,7 +333,7 @@ export const FilesPanel: React.FC<{ visible: boolean }> = ({ visible }) => {
 			const to = value.startsWith("/") ? value : join(parentOf(current.path), value);
 			if (value.split("/").filter(Boolean).some(part => !validName(part))) return setError(`"${value}" isn't a valid name`);
 			if (isSystem(current.path) && !window.confirm(`${current.path} is part of the Henglos runtime — move it anyway?`)) return;
-			const out = await run(`Renaming ${current.path}…`, () => renameBoardFile(target.driverId, target.workflowId, target.port, current.path, to));
+			const out = await run(`Renaming ${current.path}…`, () => target.rename(current.path, to));
 			if (!out) return;
 			setListing(out);
 			if (selected && (selected.path === current.path || selected.path.startsWith(current.path + "/"))) {
@@ -336,8 +348,8 @@ export const FilesPanel: React.FC<{ visible: boolean }> = ({ visible }) => {
 		const path = join(current.folder, value);
 		if (find(listing.tree, path)) return setError(`${path} is on the board already`);
 		const out = current.kind === "folder"
-			? await run(`Making ${path}…`, () => makeBoardFolder(target.driverId, target.workflowId, target.port, path))
-			: await run(`Making ${path}…`, () => writeBoardFile(target.driverId, target.workflowId, target.port, path, new Blob([])));
+			? await run(`Making ${path}…`, () => target.mkdir(path))
+			: await run(`Making ${path}…`, () => target.write(path, new Blob([])));
 		if (!out) return;
 		setListing(out);
 		setOpen(prev => new Set(prev).add(current.folder));

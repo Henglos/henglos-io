@@ -23,6 +23,23 @@ export { MACHINE_PATHS, FIRMWARE_PATH } from "./paths.js";
 export type { SerialLink } from "./repl/SerialLink.js";
 export { ReplSession, ReplError, REPL_BAUDRATE, pyString, type ReplOptions } from "./repl/ReplSession.js";
 export { serialLinesFor, type SerialLineState } from "./repl/serialLines.js";
+export { ReplTerminal } from "./repl/ReplTerminal.js";
+
+export {
+	listBoardFiles,
+	readBoardFile,
+	writeBoardFile,
+	deleteBoardFile,
+	makeBoardFolder,
+	renameBoardFile,
+	boardPath,
+	parentFolders,
+	notRoot,
+	READ_CAP,
+	type BoardFsEntry,
+	type BoardFsList,
+	type BoardFsRead,
+} from "./fs/boardFiles.js";
 
 export {
 	installWorkflow,

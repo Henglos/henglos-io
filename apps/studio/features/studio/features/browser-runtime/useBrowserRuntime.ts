@@ -1,5 +1,6 @@
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { BrowserStepAtom } from "./browserStep";
+import { holdBoard } from "./browserBoard";
 import { useCallback, useMemo } from "react";
 import type { TaskEvent } from "@henglosio/shared";
 import { WorkflowAtom } from "../../store/workflow.store";
@@ -69,11 +70,14 @@ export function useBrowserRuntime() {
 				});
 			});
 
+			// The board held while it's flashed: its REPL or a file operation waits.
+			const release = port ? holdBoard(port, "a flash") : null;
 			try {
 				const build = lastBrowserBuild(workflow.id, board.micropython) ?? await compileInBrowser(workflow.id, board, ctx);
 				await flashInBrowser({ workflowId: workflow.id, board, build, port, ask }, ctx);
 				ctx.info("The board runs the runtime now — play the workflow with a driver to send it its program.");
 			} finally {
+				release?.();
 				setStep(null);
 			}
 		}).catch(() => {});

@@ -8,9 +8,17 @@ import "@xterm/xterm/css/xterm.css";
 import { startRepl, stopTask } from "@shared/api";
 import { getAppSocket, subscribeToTask } from "@shared/lib/socket";
 import { WorkflowAtom } from "../../store/workflow.store";
-import { DeviceSelectionAtom, DriverConnectionAtom } from "../../store/driver.store";
+import { BrowserSelectedAtom, DeviceSelectionAtom, DriverConnectionAtom } from "../../store/driver.store";
+import { ReplTerminal } from "@henglosio/machine";
+import { browserPort } from "../../features/browser-runtime/browserPorts";
+import { holdBoard } from "../../features/browser-runtime/browserBoard";
+import { WebSerialLink, linesOf } from "../../features/browser-runtime/webSerial";
+import { useWebSerial } from "../../features/browser-runtime/useWebSerial";
 
 type Status = "idle" | "connecting" | "open" | "closed";
+
+// A REPL opened from the browser: the terminal on the port, and what lets the port go.
+type BrowserSession = { terminal: ReplTerminal; port: SerialPort; release: () => void };
 
 const encoder = new TextEncoder();
 
@@ -47,6 +55,10 @@ export const ReplPanel: React.FC<{ visible: boolean }> = ({ visible }) => {
 	const termRef = useRef<Terminal | null>(null);
 	const fitRef = useRef<FitAddon | null>(null);
 	const taskRef = useRef<string | null>(null);
+	// The browser picked as the driver: the REPL runs here, over Web Serial.
+	const browserSelected = useAtomValue(BrowserSelectedAtom);
+	const browserRef = useRef<BrowserSession | null>(null);
+	const webSerial = useWebSerial();
 
 	// The terminal itself — once; xterm loaded here, never on the server.
 	useEffect(() => {
@@ -69,6 +81,10 @@ export const ReplPanel: React.FC<{ visible: boolean }> = ({ visible }) => {
 			fit.fit();
 			// What's typed (keys, Ctrl-C, a paste) goes to the board as it is.
 			term.onData(data => {
+				if (browserRef.current) {
+					void browserRef.current.terminal.write(encoder.encode(data)).catch(() => {});
+					return;
+				}
 				const id = taskRef.current;
 				if (id) getAppSocket().emit("repl:input", { taskId: id, data: encoder.encode(data) });
 			});
@@ -120,7 +136,56 @@ export const ReplPanel: React.FC<{ visible: boolean }> = ({ visible }) => {
 		};
 	}, [taskId]);
 
+	// The browser's REPL ended — closed here, or the board unplugged: the port let go.
+	const endBrowser = useCallback(async (why: string | null) => {
+		const session = browserRef.current;
+		if (!session) return;
+		browserRef.current = null;
+		await session.terminal.close();
+		session.release();
+		setStatus("closed");
+		termRef.current?.writeln(why
+			? `\r\n\x1b[31m— ${why}\x1b[0m`
+			: "\r\n\x1b[2m— REPL closed: the board's program plays again.\x1b[0m");
+	}, []);
+
+	// The board unplugged while its REPL is open here.
+	useEffect(() => {
+		if (status !== "open" || !browserRef.current || !webSerial) return;
+		const port = browserRef.current.port;
+		const onGone = (event: Event) => { if (event.target === port) void endBrowser("the board went away"); };
+		navigator.serial.addEventListener("disconnect", onGone);
+		return () => navigator.serial.removeEventListener("disconnect", onGone);
+	}, [status, webSerial, endBrowser]);
+
+	// Unmounted (the studio left): the port let go, the board's program back.
+	useEffect(() => () => { void endBrowser(null); }, [endBrowser]);
+
+	const connectBrowser = useCallback(async (port: SerialPort, name: string) => {
+		setStatus("connecting");
+		termRef.current?.writeln(`\x1b[2m— opening the REPL on ${name}…\x1b[0m`);
+		let release: (() => void) | null = null;
+		try {
+			release = holdBoard(port, "the REPL");
+			const link = await WebSerialLink.open(port);
+			const terminal = await ReplTerminal.attach(link, data => termRef.current?.write(data), linesOf(port));
+			browserRef.current = { terminal, port, release };
+			setStatus("open");
+			termRef.current?.focus();
+		} catch (err) {
+			release?.();
+			setStatus("closed");
+			const reason = err instanceof Error ? err.message : String(err);
+			termRef.current?.writeln(`\x1b[31m— couldn't open it: ${reason} Is it open somewhere else — another tab, a serial monitor?\x1b[0m`);
+		}
+	}, []);
+
 	const connect = useCallback(async () => {
+		if (browserSelected) {
+			const port = device ? browserPort(device) : null;
+			if (port && device) await connectBrowser(port, device.port);
+			return;
+		}
 		if (!driver || !device || !workflow) return;
 		setStatus("connecting");
 		termRef.current?.writeln(`\x1b[2m— opening the REPL on ${device.port}…\x1b[0m`);
@@ -132,20 +197,30 @@ export const ReplPanel: React.FC<{ visible: boolean }> = ({ visible }) => {
 			setStatus("closed");
 			termRef.current?.writeln("\x1b[31m— couldn't open it — is the driver online?\x1b[0m");
 		}
-	}, [driver, device, workflow]);
+	}, [browserSelected, connectBrowser, driver, device, workflow]);
 
 	const disconnect = useCallback(async () => {
+		if (browserRef.current) return endBrowser(null);
 		if (!driver || !taskId) return;
 		await stopTask(driver.id, "repl", taskId).catch(() => {});
-	}, [driver, taskId]);
+	}, [endBrowser, driver, taskId]);
+
+	// Another driver or board picked while the browser's REPL is open: it's closed.
+	useEffect(() => {
+		const session = browserRef.current;
+		if (session && (!browserSelected || !device || browserPort(device) !== session.port)) void endBrowser(null);
+	}, [browserSelected, device, endBrowser]);
 
 	const send = (bytes: number[]) => {
-		if (taskRef.current) getAppSocket().emit("repl:input", { taskId: taskRef.current, data: new Uint8Array(bytes) });
+		if (browserRef.current) void browserRef.current.terminal.write(new Uint8Array(bytes)).catch(() => {});
+		else if (taskRef.current) getAppSocket().emit("repl:input", { taskId: taskRef.current, data: new Uint8Array(bytes) });
 		termRef.current?.focus();
 	};
 
 	const live = status === "open" || status === "connecting";
-	const unavailable = !driver ? "Connect a driver" : !device ? "Pick a board" : !workflow ? "Open a workflow" : null;
+	const unavailable = browserSelected
+		? !webSerial ? "Use Chrome or Edge (Web Serial)" : !device || !browserPort(device) ? "Pick a board" : null
+		: !driver ? "Connect a driver" : !device ? "Pick a board" : !workflow ? "Open a workflow" : null;
 
 	return (
 		<div className="w-full h-full min-w-0 flex flex-col overflow-hidden">
