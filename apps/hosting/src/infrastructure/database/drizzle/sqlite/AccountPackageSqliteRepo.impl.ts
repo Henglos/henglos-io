@@ -4,7 +4,7 @@ import { AccountPackage } from "@/domain/entities/AccountPackage";
 import { Package } from "@/domain/entities/Package";
 import { SqliteConnection } from './SqliteConnection';
 import type { IBoardSchema, IComponentSchema } from "@henglosio/workflow";
-import { and, eq, inArray, like, sql } from 'drizzle-orm';
+import { and, eq, inArray, like, or, sql } from 'drizzle-orm';
 import { accountPackages, packageLinks, packages, workflowComponents, workflows } from './schema';
 
 /** IAccountPackageRepository on SQLite: the `account_packages` table, each row loaded with its package. */
@@ -55,6 +55,61 @@ export class AccountPackageSqliteRepo implements IAccountPackageRepository {
 		});
 
 		return this.toDomain(raw!);
+
+	}
+
+	// One transaction, a batch insert per table: the versions no one stored yet
+	// (a version is shared — packages_spec_version_unique), then the installs
+	// the user doesn't have (account_packages_user_package_unique) — both skip
+	// what's there. Then the user's install of each, read back with its package.
+	async addAll(userId: string, entries: { pkg: Package; token: string | null }[]): Promise<AccountPackage[]> {
+
+		if (entries.length === 0) return [];
+		const versionOf = (spec: string, version: string) => `${spec}@${version}`;
+
+		const packageIds = await this.database.connection((db) => db.transaction((tx) => {
+
+			tx.insert(packages).values(entries.map(({ pkg }) => ({
+				name: pkg.name,
+				spec: pkg.spec,
+				version: pkg.version,
+				author: pkg.author,
+				description: pkg.description,
+				type: pkg.type,
+				schema: pkg.schema,
+				registry: pkg.registry,
+				platform: pkg.platform,
+			}))).onConflictDoNothing({ target: [packages.spec, packages.version] }).run();
+
+			const stored = tx.select({ id: packages.id, spec: packages.spec, version: packages.version }).from(packages)
+				.where(or(...entries.map(({ pkg }) => and(eq(packages.spec, pkg.spec), eq(packages.version, pkg.version)))))
+				.all();
+			const idOf = new Map(stored.map((row) => [versionOf(row.spec, row.version), row.id]));
+
+			tx.insert(accountPackages).values(entries.map(({ pkg, token }) => ({
+				userId,
+				packageId: idOf.get(versionOf(pkg.spec, pkg.version))!,
+				token,
+			}))).onConflictDoNothing({ target: [accountPackages.userId, accountPackages.packageId] }).run();
+
+			return [...idOf.values()];
+
+		}));
+
+		return this.findAllByUserPackages(userId, packageIds);
+
+	}
+
+	// The user's installs of these package versions, each with its package.
+	private async findAllByUserPackages(userId: string, packageIds: string[]): Promise<AccountPackage[]> {
+
+		const rows = await this.database.connection((db) => db
+			.select({ accountPackage: accountPackages, package: packages })
+			.from(accountPackages)
+			.innerJoin(packages, eq(accountPackages.packageId, packages.id))
+			.where(and(eq(accountPackages.userId, userId), inArray(accountPackages.packageId, packageIds))));
+
+		return rows.map((r) => this.toDomain({ ...r.accountPackage, package: r.package }));
 
 	}
 

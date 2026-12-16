@@ -11,6 +11,7 @@ import {
 } from '@/application/errors/services/Package.error';
 import semver from 'semver';
 import { AccountPackage } from '@/domain/entities/AccountPackage';
+import type { Package } from '@/domain/entities/Package';
 import { TelemetryService, packageName } from "@/application/services/Telemetry.service";
 
 /**
@@ -52,24 +53,7 @@ export class AddPackageUseCase {
 		const user = await this.userRepository.findById(userId);
 		if (!user) throw new UserNotFound();
 
-		const resolvedRegistry = this.registryService.resolveRegistryUrl(registry);
-
-		const pkg = await this.registryService.fetchPackage(
-			spec,
-			resolvedRegistry,
-			token,
-		);
-
-		if (pkg.schema && 'platform' in (pkg.schema as any)) {
-			const platform = (pkg.schema as any).platform as string | undefined;
-			if (platform) {
-				if (!semver.validRange(platform))
-					throw new IncompatiblePlatformVersion;
-				const compatible =
-					await this.platformService.hasVersion(platform);
-				if (!compatible) throw new IncompatiblePlatformVersion;
-			}
-		}
+		const pkg = await this.resolve(spec, registry, token);
 
 		let savedPackage = await this.packageRepository.findByNameVersion(
 			pkg.spec,
@@ -89,9 +73,44 @@ export class AddPackageUseCase {
 		const savedAccountPkg =
 			await this.accountPackageRepository.save(accountPkg);
 
-		const name = packageName(savedPackage.spec);
-		this.telemetry.capture("package_added", { package: name, version: name === "third-party" ? null : savedPackage.version, kind: savedPackage.type });
+		this.recordAdded(savedPackage);
 
 		return savedAccountPkg;
+	}
+
+	/**
+	 * A package version as installing it would store it — read from its
+	 * registry and checked against the platforms — without touching the
+	 * database (SyncDefaultPackages stores a batch of them at once).
+	 *
+	 * @throws the registry's errors; IncompatiblePlatformVersion.
+	 */
+	async resolve(spec: string, registry?: string, token?: string): Promise<Package> {
+
+		const pkg = await this.registryService.fetchPackage(
+			spec,
+			this.registryService.resolveRegistryUrl(registry),
+			token,
+		);
+
+		if (pkg.schema && 'platform' in (pkg.schema as any)) {
+			const platform = (pkg.schema as any).platform as string | undefined;
+			if (platform) {
+				if (!semver.validRange(platform))
+					throw new IncompatiblePlatformVersion;
+				const compatible =
+					await this.platformService.hasVersion(platform);
+				if (!compatible) throw new IncompatiblePlatformVersion;
+			}
+		}
+
+		return pkg;
+
+	}
+
+	/** Telemetry: a package went into a library. */
+	recordAdded(pkg: Package): void {
+		const name = packageName(pkg.spec);
+		this.telemetry.capture("package_added", { package: name, version: name === "third-party" ? null : pkg.version, kind: pkg.type });
 	}
 }

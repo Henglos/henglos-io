@@ -3,7 +3,7 @@ import { Inject, Injectable, Logger, OnApplicationBootstrap } from "@nestjs/comm
 import { type IUserRepository } from "@/domain/repositories/IUserRepository.repo";
 import { type IAccountPackageRepository } from "@/domain/repositories/IAccountPackageRepository.repo";
 import { type IDefaultPackageOfferRepository } from "@/domain/repositories/IDefaultPackageOfferRepository.repo";
-import { PackageAlreadyExists } from "@/application/errors/services/Package.error";
+import type { Package } from "@/domain/entities/Package";
 import { AddPackageUseCase } from "@/application/use-cases/package/AddPackage.use-case";
 import { DEFAULT_PACKAGES, type DefaultPackageEntry } from "@/config/default-packages";
 
@@ -15,10 +15,15 @@ const packageNameOf = (spec: string) => spec.replace(/(?!^)@.*$/, "");
  * offered yet — all of them for a new account (RegisterUser), and on every
  * start the ones an update added to the list.
  *
+ * In two steps: every pending one is read from its registry (in parallel,
+ * nothing written yet), then the ones that came are stored at once — one
+ * batch insert per table (IAccountPackageRepository.addAll), and one for the
+ * offers. Not a save per package.
+ *
  * Each is offered once (IDefaultPackageOfferRepository): one the user already
  * has, any version, is only recorded; one they removed isn't installed again.
- * One that fails to install (its registry is down…) isn't recorded, so the
- * next start tries it again.
+ * One that can't be read (its registry is down…) isn't recorded, so the next
+ * start tries it again.
  */
 @Injectable()
 export class SyncDefaultPackagesUseCase implements OnApplicationBootstrap {
@@ -41,7 +46,7 @@ export class SyncDefaultPackagesUseCase implements OnApplicationBootstrap {
 		for (const userId of await this.userRepository.findAllIds()) await this.execute(userId);
 	}
 
-	/** Installs the default packages the user wasn't offered yet. */
+	/** Installs the default packages the user wasn't offered yet — stored all at once. */
 	async execute(userId: string): Promise<void> {
 
 		const offered = new Set(await this.offerRepository.findNamesByUser(userId));
@@ -49,27 +54,37 @@ export class SyncDefaultPackagesUseCase implements OnApplicationBootstrap {
 		if (pending.length === 0) return;
 
 		const library = new Set((await this.accountPackageRepository.findAllByUser(userId)).map((installed) => installed.pkg.spec));
+		const owned = pending.filter((pkg) => library.has(packageNameOf(pkg.spec)));
+		const missing = pending.filter((pkg) => !library.has(packageNameOf(pkg.spec)));
 
-		for (const pkg of pending) {
-			const name = packageNameOf(pkg.spec);
-			if (library.has(name) || await this.install(userId, pkg)) {
-				await this.offerRepository.save(userId, name);
-			}
+		const resolved = await this.resolveAll(missing);
+
+		if (resolved.length > 0) {
+			const installed = await this.accountPackageRepository.addAll(
+				userId,
+				resolved.map(({ entry, pkg }) => ({ pkg, token: entry.token ?? null })),
+			);
+			for (const { pkg } of installed) this.addPackageUseCase.recordAdded(pkg);
+			this.logger.log(`Installed the default packages ${resolved.map(({ entry }) => entry.name).join(", ")}`);
 		}
+
+		await this.offerRepository.saveAll(userId, [...owned, ...resolved.map(({ entry }) => entry)].map((pkg) => packageNameOf(pkg.spec)));
 
 	}
 
-	// Whether the user has it now.
-	private async install(userId: string, pkg: DefaultPackageEntry): Promise<boolean> {
-		try {
-			await this.addPackageUseCase.execute(userId, pkg.spec, pkg.registry, pkg.token);
-			this.logger.log(`Installed the default package ${pkg.name}`);
-			return true;
-		} catch (error) {
-			if (error instanceof PackageAlreadyExists) return true;
-			this.logger.warn(`Couldn't install the default package ${pkg.name} — trying again on the next start: ${error instanceof Error ? error.message : String(error)}`);
-			return false;
-		}
+	// Each one read from its registry, at the same time — those that failed are left out (and logged).
+	private async resolveAll(entries: DefaultPackageEntry[]): Promise<{ entry: DefaultPackageEntry; pkg: Package }[]> {
+
+		const results = await Promise.allSettled(entries.map((entry) => this.addPackageUseCase.resolve(entry.spec, entry.registry, entry.token)));
+
+		return results.flatMap((result, index) => {
+			const entry = entries[index];
+			if (result.status === "fulfilled") return [{ entry, pkg: result.value }];
+			const reason = result.reason instanceof Error ? result.reason.message : String(result.reason);
+			this.logger.warn(`Couldn't install the default package ${entry.name} — trying again on the next start: ${reason}`);
+			return [];
+		});
+
 	}
 
 }

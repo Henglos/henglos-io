@@ -6,6 +6,6 @@
 export interface IDefaultPackageOfferRepository {
 	/** The names of the default packages the user was offered. */
 	findNamesByUser(userId: string): Promise<string[]>;
-	/** Records that the user was offered it — again is a no-op. */
-	save(userId: string, name: string): Promise<void>;
+	/** Records that the user was offered these, in one insert — one already recorded is skipped. */
+	saveAll(userId: string, names: string[]): Promise<void>;
 }

@@ -20,11 +20,13 @@ export class DefaultPackageOfferSqliteRepo implements IDefaultPackageOfferReposi
 
 	}
 
-	async save(userId: string, name: string): Promise<void> {
+	async saveAll(userId: string, names: string[]): Promise<void> {
+
+		if (names.length === 0) return;
 
 		await this.database.connection((db) => db
 			.insert(defaultPackageOffers)
-			.values({ userId, name })
+			.values(names.map((name) => ({ userId, name })))
 			.onConflictDoNothing());
 
 	}
