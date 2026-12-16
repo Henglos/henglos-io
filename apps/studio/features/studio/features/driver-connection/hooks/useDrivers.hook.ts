@@ -5,14 +5,21 @@ import type {
 	BackendDriverDisconnectedOutDTO,
 	DriverItem,
 } from "@henglosio/shared";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useSetAtom } from "jotai";
 import { useEffect, useState } from "react";
-import { DriverConnectionAtom } from "@/features/studio/store/driver.store";
+import { DeviceSelectionAtom, DriverSelectionAtom, type DriverSelection } from "@/features/studio/store/driver.store";
 
 export const useDrivers = () => {
 	const [drivers, setDrivers] = useState<DriverItem[]>([]);
-	const [driverConnection, setDriverConnection] = useAtom(DriverConnectionAtom);
-	// const selectedDriverConnection = useAtomValue(Device)
+	const [selection, setSelection] = useAtom(DriverSelectionAtom);
+	const setDevice = useSetAtom(DeviceSelectionAtom);
+
+	// Another driver (or the browser): the device picked was the last one's.
+	const choose = (next: DriverSelection) => {
+		const same = next.kind === selection.kind && (next.kind === "browser" || (selection.kind === "driver" && next.id === selection.id));
+		if (!same) setDevice(null);
+		setSelection(next);
+	};
 
 	useEffect(() => {
 		const socket = getAppSocket();
@@ -44,22 +51,25 @@ export const useDrivers = () => {
 		};
 	}, []);
 
+	// The driver picked follows the list: gone from it, the browser is back.
 	useEffect(() => {
-		if (!driverConnection) return;
+		if (selection.kind !== "driver") return;
 
-		const match = drivers.find((driver) => driver.id === driverConnection.id);
+		const match = drivers.find((driver) => driver.id === selection.id);
 
 		if (!match) {
-			setDriverConnection(null);
+			setDevice(null);
+			setSelection({ kind: "browser" });
 			return;
 		}
 
-		if (match.online !== driverConnection.online) {
-			setDriverConnection({ ...driverConnection, online: match.online });
+		if (match.online !== selection.online) {
+			setSelection({ ...selection, online: match.online });
 		}
-	}, [drivers, driverConnection, setDriverConnection]);
+	}, [drivers, selection, setSelection, setDevice]);
 
-	const connectDriver = (driver: DriverItem) => setDriverConnection(driver);
+	const connectDriver = (driver: DriverItem) => choose({ kind: "driver", id: driver.id, name: driver.name, online: driver.online });
+	const selectBrowser = () => choose({ kind: "browser" });
 
-	return { drivers, driverConnection, connectDriver };
+	return { drivers, selection, connectDriver, selectBrowser };
 };

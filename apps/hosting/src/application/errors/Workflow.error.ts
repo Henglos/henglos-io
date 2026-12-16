@@ -126,3 +126,21 @@ export class InvalidPlatformSettings extends BaseError {
 	}
 
 }
+
+/** Its board has no `browser` section: it compiles and flashes only through a driver. */
+export class BoardNotForBrowser extends BaseError {
+
+	constructor() {
+		super(400, "board_not_for_browser")
+	}
+
+}
+
+/** The board's browser firmware couldn't be downloaded, or isn't what its sha256 says. `info`: why. */
+export class BrowserFirmwareUnavailable extends BaseError {
+
+	constructor(problem: string) {
+		super(502, "browser_firmware_unavailable", problem)
+	}
+
+}

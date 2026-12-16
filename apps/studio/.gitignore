@@ -42,3 +42,6 @@ next-env.d.ts
 
 # basedpyright browser worker — copied from node_modules by scripts/sync-pyright-worker.mjs
 /public/pyright/pyright.worker.js
+
+# mpy-cross WebAssembly — copied from node_modules by scripts/sync-mpy-cross.mjs
+/public/mpy-cross/

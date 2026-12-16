@@ -181,6 +181,10 @@ export class PackageRegistryService {
 		}
 		if (manifest.kind === 'board' && schemaData && typeof schemaData === 'object') {
 			schemaData = { ...(schemaData as Record<string, unknown>), flashMethods: manifest.firmware.methods };
+			// The browser's way, with the MicroPython it compiles the runtime for.
+			if (manifest.browser) {
+				schemaData = { ...(schemaData as Record<string, unknown>), browser: { ...manifest.browser, micropython: manifest.firmware.micropython } };
+			}
 		}
 
 		const parsed = manifest.kind === 'board'

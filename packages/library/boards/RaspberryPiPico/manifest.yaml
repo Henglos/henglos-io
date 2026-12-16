@@ -21,3 +21,13 @@ firmware:
   image: henglosio/workbench-rp2:1.0.0
   script: ./src/firmware.py
   methods: [uf2]
+
+# The studio by itself, in the browser — no driver: MicroPython as released
+# (src/firmware.py's STOCK — keep them together, with firmware.micropython),
+# copied to its UF2 drive, and the runtime compiled to .mpy there.
+browser:
+  firmware:
+    url: https://micropython.org/resources/firmware/RPI_PICO-20260824-v1.29.0.uf2
+    sha256: e1160e602e277d85920adb5fe741435edccba9ba6ecadc85fdab75252eeff4e9
+  flash:
+    tool: uf2

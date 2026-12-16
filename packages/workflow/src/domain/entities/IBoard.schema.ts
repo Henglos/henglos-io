@@ -6,6 +6,39 @@ import { CapabilitySchema } from "../value-objects/Capabilities.js";
 /** A way the board's firmware can be written — @henglosio/shared's FlashMethodNameSchema. */
 export const BoardFlashMethodSchema = zod.enum(["serial", "uf2"]);
 
+/**
+ * How the studio writes the board by itself, in the browser — no driver, no
+ * build machine: a tool it implements once, for every board that uses it.
+ *   esptool: Espressif's ROM bootloader over Web Serial — `chip`, the image at `offset`;
+ *   uf2: the board's UF2 drive (RP2, SAMD, nRF52…) — a 1200 baud touch, the file copied.
+ */
+export const BoardBrowserFlashSchema = zod.discriminatedUnion("tool", [
+	zod.object({
+		tool: zod.literal("esptool"),
+		chip: zod.string().min(1),
+		offset: zod.string().regex(/^0x[0-9a-fA-F]+$/, "a hex address, e.g. 0x1000"),
+		baudrate: zod.number().int().positive().optional(),
+	}).strict(),
+	zod.object({ tool: zod.literal("uf2") }).strict(),
+]);
+
+/** A firmware the studio downloads and writes as it is — checked against its sha256. */
+export const BoardBrowserFirmwareSchema = zod.object({
+	url: zod.url({ protocol: /^https$/ }),
+	sha256: zod.string().regex(/^[0-9a-f]{64}$/, "the image's sha256, lowercase hex"),
+}).strict();
+
+/**
+ * The board in the browser: written with a firmware that's ready (no build) and
+ * the runtime compiled to .mpy for `micropython` with mpy-cross in WebAssembly.
+ */
+export const BoardBrowserSchema = zod.object({
+	// The MicroPython the firmware runs — its manifest's firmware.micropython.
+	micropython: zod.string().min(1),
+	firmware: BoardBrowserFirmwareSchema,
+	flash: BoardBrowserFlashSchema,
+}).strict();
+
 /** A serial baud rate the board's link can use. */
 export const BaudRateSchema = zod.union([
 	zod.literal(110),
@@ -77,6 +110,10 @@ export const WifiConnectionStateSchema = zod.object({
 
 /** A way the board's firmware can be written. */
 export type IBoardFlashMethod = zod.infer<typeof BoardFlashMethodSchema>;
+/** How the studio writes the board in the browser. */
+export type IBoardBrowserFlash = zod.infer<typeof BoardBrowserFlashSchema>;
+/** The board in the browser: its ready firmware, how to write it, its MicroPython. */
+export type IBoardBrowser = zod.infer<typeof BoardBrowserSchema>;
 /** The link picked for a workflow's board. */
 export const BoardConnectionStateSchema = zod.object({
 	serial: SerialConnectionStateSchema.optional(),
@@ -170,6 +207,10 @@ export const BoardSchema = zod.object({
 	// How its firmware can be written, the preferred first (its manifest's
 	// `firmware.methods`) — what the studio's flash offers. Absent: serial.
 	flashMethods: zod.array(BoardFlashMethodSchema).min(1).optional(),
+
+	// How the studio compiles and writes it without a driver (its manifest's
+	// `browser`, with firmware.micropython). Absent: only through a driver.
+	browser: BoardBrowserSchema.optional(),
 }).strict();
 
 /** A board as its package's board.schema.yaml declares it: its pins, its connection, its configs. */

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { stopTask } from "@shared/api";
 import { ActiveTaskAtom, ActiveTaskIdAtom, isTerminalStatus } from "../store/logs.store";
 import { DriverConnectionAtom } from "../store/driver.store";
+import { cancelBrowserTask, isBrowserTask } from "../features/browser-runtime/browserTask";
 
 /**
  * Stopping the active task — a compile (preparing the environment, building),
@@ -23,6 +24,11 @@ export function useStopActiveTask() {
 	const running = active ? !isTerminalStatus(active.status) : false;
 
 	const stop = useCallback(async () => {
+		// One of this page (features/browser-runtime): stopped here.
+		if (taskId && isBrowserTask(taskId)) {
+			setStopping(cancelBrowserTask(taskId));
+			return;
+		}
 		if (!driver || !taskId || !active) return;
 		setStopping(true);
 		try {
@@ -32,6 +38,6 @@ export function useStopActiveTask() {
 		}
 	}, [driver, taskId, active]);
 
-	return { running, stopping, stop, canStop: running && !!driver };
+	return { running, stopping, stop, canStop: running && (!!driver || isBrowserTask(taskId)) };
 
 }

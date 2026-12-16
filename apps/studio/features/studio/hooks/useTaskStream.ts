@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import type { TaskEvent } from "@henglosio/shared";
 import { getAppSocket, subscribeToTask } from "@shared/lib/socket";
 import { ActiveTaskAtom, ActiveTaskIdAtom, ActiveTaskSinceAtom, TaskEventsAtom } from "../store/logs.store";
+import { isBrowserTask } from "../features/browser-runtime/browserTask";
 
 /**
  * Follows the active task's event stream: folds `task:event`s into the store in
@@ -21,7 +22,8 @@ export const useTaskStream = () => {
 
 	useEffect(() => {
 
-		if (!taskId) return;
+		// A task of this page (features/browser-runtime) writes its events itself.
+		if (!taskId || isBrowserTask(taskId)) return;
 
 		setEvents([]);
 		setActiveTask(null);

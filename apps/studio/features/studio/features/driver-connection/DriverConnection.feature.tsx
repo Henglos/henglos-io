@@ -1,21 +1,31 @@
 import { useState } from "react";
 import { Popover } from "radix-ui";
 import { Button, DotStatus, Input, Text, Tree } from "@henglosio/ui";
-import { ChevronsUpDown, Search } from "lucide-react";
+import { ChevronsUpDown, Globe, Search } from "lucide-react";
 import { DriverItem } from "./components/DriverItem.component";
 import { useDrivers } from "./hooks/useDrivers.hook";
+import { useWebSerial } from "../browser-runtime/useWebSerial";
+
+// The browser, as a driver: what's picked until one is — its devices are the
+// ports this page may use (Web Serial), and it compiles and flashes boards
+// whose package says how (features/browser-runtime).
+const BROWSER_NAME = "Browser";
 
 export const DriverConnection = () => {
 
-	const { drivers, driverConnection, connectDriver } = useDrivers();
+	const { drivers, selection, connectDriver, selectBrowser } = useDrivers();
 	const [query, setQuery] = useState("");
 	const [open, setOpen] = useState(false);
 
 	const q = query.toLowerCase();
 	const filteredDrivers = drivers.filter(driver => driver.name.toLowerCase().includes(q));
+	const showBrowser = BROWSER_NAME.toLowerCase().includes(q);
 
-	const onSelect = (driver: { id: string; name: string; online: boolean }) => {
-		connectDriver(driver);
+	const browserOnline = useWebSerial();
+	const online = selection.kind === "browser" ? browserOnline : selection.online;
+
+	const pick = (select: () => void) => {
+		select();
 		setOpen(false);
 	};
 
@@ -25,10 +35,15 @@ export const DriverConnection = () => {
 
 			<Popover.Trigger asChild>
 				<Button.Root variant="ghost" className="gap-2 px-2">
-					<DotStatus status={driverConnection?.online ? "success" : "disable"} />
+					<DotStatus status={online ? "success" : "disable"} />
+					{selection.kind === "browser" && (
+						<Button.Icon>
+							<Globe size={12} />
+						</Button.Icon>
+					)}
 					<Button.Label>
 						<Text variant="dim" size="xs" font="mono" className="max-w-28 truncate">
-							{driverConnection?.name ?? "Select driver"}
+							{selection.kind === "browser" ? BROWSER_NAME : selection.name}
 						</Text>
 					</Button.Label>
 					<Button.Icon>
@@ -57,7 +72,18 @@ export const DriverConnection = () => {
 
 					<Tree.Root className="flex-1 overflow-y-auto">
 
-						{filteredDrivers.length === 0 && (
+						{showBrowser && (
+							<DriverItem
+								name={BROWSER_NAME}
+								online={browserOnline}
+								connected={selection.kind === "browser"}
+								icon={<Globe size={14} />}
+								hint={browserOnline ? "Web Serial" : "needs Chrome or Edge"}
+								onConnect={() => pick(selectBrowser)}
+							/>
+						)}
+
+						{filteredDrivers.length === 0 && !showBrowser && (
 							<div className="px-4 py-2">
 								<Text variant="low" size="xs">No drivers found.</Text>
 							</div>
@@ -66,11 +92,10 @@ export const DriverConnection = () => {
 						{filteredDrivers.map(driver => (
 							<DriverItem
 								key={driver.id}
-								id={driver.id}
 								name={driver.name}
 								online={driver.online}
-								connected={driverConnection?.id === driver.id}
-								onConnect={onSelect}
+								connected={selection.kind === "driver" && selection.id === driver.id}
+								onConnect={() => pick(() => connectDriver(driver))}
 							/>
 						))}
 

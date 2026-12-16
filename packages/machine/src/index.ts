@@ -22,6 +22,7 @@ export { MACHINE_PATHS, FIRMWARE_PATH } from "./paths.js";
 
 export type { SerialLink } from "./repl/SerialLink.js";
 export { ReplSession, ReplError, REPL_BAUDRATE, pyString, type ReplOptions } from "./repl/ReplSession.js";
+export { serialLinesFor, type SerialLineState } from "./repl/serialLines.js";
 
 export {
 	installWorkflow,
@@ -31,3 +32,14 @@ export {
 	type InstallHost,
 	type InstallTarget,
 } from "./install/installWorkflow.js";
+
+export { readTar, readPackage, gunzip } from "./tar.js";
+export {
+	compileRuntime,
+	runtimeModules,
+	RuntimeCompileError,
+	type ModuleCompiler,
+	type RuntimeBuild,
+	type RuntimeSource,
+} from "./runtime/compileRuntime.js";
+export { MemoryBuild } from "./runtime/MemoryBuild.js";

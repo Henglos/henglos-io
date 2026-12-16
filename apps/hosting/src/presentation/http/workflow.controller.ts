@@ -30,6 +30,7 @@ import { ExportWorkflowUseCase } from '@/application/use-cases/workflow/ExportWo
 import { ImportWorkflowUseCase } from '@/application/use-cases/workflow/ImportWorkflow.use-case';
 import { UploadWorkflowFileUseCase } from '@/application/use-cases/workflow/UploadWorkflowFile.use-case';
 import { GetWorkflowFileUseCase } from '@/application/use-cases/workflow/GetWorkflowFile.use-case';
+import { BrowserBuildUseCase } from '@/application/use-cases/workflow/BrowserBuild.use-case';
 import { InvalidWorkflowArchive, InvalidWorkflowFile } from '@/application/errors/Workflow.error';
 import { WORKFLOW_FILE_MAX_BYTES } from '@/domain/entities/WorkflowFile';
 import type { IFileValueSchema } from '@henglosio/workflow';
@@ -45,6 +46,7 @@ import {
 	type UpdateWorkflowIn,
 	type UpdateWorkflowOut,
 	type ImportWorkflowOut,
+	type BrowserRuntimeOut,
 	HIO_MAX_BYTES,
 } from '@henglosio/shared';
 
@@ -61,6 +63,7 @@ export class WorkflowController {
 		private readonly importWorkflowUseCase: ImportWorkflowUseCase,
 		private readonly uploadWorkflowFileUseCase: UploadWorkflowFileUseCase,
 		private readonly getWorkflowFileUseCase: GetWorkflowFileUseCase,
+		private readonly browserBuildUseCase: BrowserBuildUseCase,
 	) {}
 
 	/** GET /workflows/:workflowId/export — the workflow as a .hio (see @henglosio/shared's hio.ts), as a download. */
@@ -129,6 +132,46 @@ export class WorkflowController {
 			'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
 		});
 		return new StreamableFile(file.data);
+	}
+
+	/** GET /workflows/:workflowId/browser/runtime — what the studio compiles without a driver: its platform's runtime (see BrowserBuildUseCase). */
+	@Get(':workflowId/browser/runtime')
+	@UseGuards(AuthGuard)
+	async browserRuntime(
+		@AuthUser() minimalUser: MinimalUser,
+		@Param('workflowId') workflowId: string,
+	): Promise<BrowserRuntimeOut> {
+		return this.browserBuildUseCase.runtime(minimalUser.userId, workflowId);
+	}
+
+	/** GET /workflows/:workflowId/browser/platform — the workflow's platform package (.tgz), for the browser's compile. */
+	@Get(':workflowId/browser/platform')
+	@UseGuards(AuthGuard)
+	async browserPlatform(
+		@AuthUser() minimalUser: MinimalUser,
+		@Param('workflowId') workflowId: string,
+		@Res({ passthrough: true }) res: Response,
+	): Promise<StreamableFile> {
+		const tarball = await this.browserBuildUseCase.platform(minimalUser.userId, workflowId);
+		res.set({ 'Content-Type': 'application/gzip' });
+		return new StreamableFile(tarball);
+	}
+
+	/** GET /workflows/:workflowId/browser/firmware — its board's ready firmware (the manifest's browser.firmware), checked. */
+	@Get(':workflowId/browser/firmware')
+	@UseGuards(AuthGuard)
+	async browserFirmware(
+		@AuthUser() minimalUser: MinimalUser,
+		@Param('workflowId') workflowId: string,
+		@Res({ passthrough: true }) res: Response,
+	): Promise<StreamableFile> {
+		const firmware = await this.browserBuildUseCase.firmware(minimalUser.userId, workflowId);
+		res.set({
+			'Content-Type': 'application/octet-stream',
+			'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(firmware.name)}`,
+			'Access-Control-Expose-Headers': 'Content-Disposition',
+		});
+		return new StreamableFile(firmware.data);
 	}
 
 	/** POST /workflows — a new workflow on one of the user's boards (`name`, `description`, `boardId`, `platform?`). */

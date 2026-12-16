@@ -289,6 +289,20 @@ firmware:
   # these, and the script gets the one picked as ctx.method: serial, uf2.
   methods: [serial]
 
+# Optional — the studio by itself, in the browser, with no driver: it writes a
+# firmware that's ready (MicroPython as released, checked against its sha256)
+# with a tool it has — esptool (ESP chips: chip, offset) or uf2 (a UF2 drive:
+# RP2, SAMD, nRF52) — and sends the runtime compiled to .mpy for
+# firmware.micropython. No build there: without this section, the board
+# compiles and flashes only through a driver.
+# browser:
+#   firmware:
+#     url: https://micropython.org/resources/firmware/ESP32_GENERIC-20260824-v1.29.0.bin
+#     sha256: e67ad6015a0a504c1fec9aa9bbf589d0432ed28e62546f4f8dd8a147f8bd95f6
+#   flash:
+#     tool: esptool
+#     chip: esp32
+#     offset: "0x1000"
 
 # Parameters of the firmware, if it has any: the studio shows a form, and the
 # script reads them from ctx.options, as text. Not for secrets.

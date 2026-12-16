@@ -1,5 +1,5 @@
 import zod from "zod";
-import { BoardOptionSchema } from "@henglosio/workflow";
+import { BoardBrowserSchema, BoardOptionSchema } from "@henglosio/workflow";
 
 // ── Platform manifest ─────────────────────────────────────────────────────────
 
@@ -159,6 +159,11 @@ export const BoardManifestSchema = zod.object({
 		schema: zod.string(),
 	}),
 	firmware: BoardFirmwareSchema,
+	// How the studio compiles and writes it by itself, in the browser: a
+	// firmware that's ready (no build — the runtime goes as .mpy, compiled for
+	// firmware.micropython) and the tool it's written with. Absent: only through
+	// a driver, which runs firmware.script.
+	browser: BoardBrowserSchema.omit({ micropython: true }).optional(),
 	// The parameters of its firmware: the studio shows a form, and the firmware
 	// script gets the values picked. Not for secrets.
 	options: zod.array(BoardOptionSchema).optional(),

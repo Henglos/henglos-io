@@ -10,6 +10,10 @@
     ".": {
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
+    },
+    "./mpy-cross": {
+      "import": "./dist/mpy-cross.js",
+      "types": "./dist/mpy-cross.d.ts"
     }
   },
   "files": [
@@ -18,6 +22,9 @@
   "scripts": {
     "build": "tsdown",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@vshymanskyy/mpy-cross-wasm": "https://github.com/vshymanskyy/mpy-cross-wasm/releases/download/v1.2.0/vshymanskyy-mpy-cross-wasm-1.2.0.tgz"
   },
   "devDependencies": {
     "@types/node": "^22.19.11",

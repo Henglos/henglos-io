@@ -29,6 +29,7 @@ import { GetPlatformSettingsUseCase } from "./platform/GetPlatformSettings.use-c
 import { GetUpdateStatusUseCase } from "./system/GetUpdateStatus.use-case";
 import { UpdateWorkflowUseCase } from "./workflow/UpdateWorkflow.use-case";
 import { GetWorkflowUseCase } from "./workflow/GetWorkflow.use-case";
+import { BrowserBuildUseCase } from "./workflow/BrowserBuild.use-case";
 import { ExportWorkflowUseCase } from "./workflow/ExportWorkflow.use-case";
 import { ImportWorkflowUseCase } from "./workflow/ImportWorkflow.use-case";
 import { UploadWorkflowFileUseCase } from "./workflow/UploadWorkflowFile.use-case";
@@ -90,6 +91,7 @@ import { DeleteCredentialUseCase } from "./credential/DeleteCredential.use-case"
 
 		CreateWorkflowUseCase,
 		GetWorkflowUseCase,
+		BrowserBuildUseCase,
 		ListWorkflowsUseCase,
 		UpdateWorkflowUseCase,
 		DeleteWorkflowUseCase,
@@ -163,6 +165,7 @@ import { DeleteCredentialUseCase } from "./credential/DeleteCredential.use-case"
 
 		CreateWorkflowUseCase,
 		GetWorkflowUseCase,
+		BrowserBuildUseCase,
 		ListWorkflowsUseCase,
 		UpdateWorkflowUseCase,
 		DeleteWorkflowUseCase,

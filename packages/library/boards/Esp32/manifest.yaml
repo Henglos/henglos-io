@@ -22,3 +22,15 @@ firmware:
   image: henglosio/workbench-espressif:1.0.0
   script: ./src/firmware.py
   methods: [serial]
+
+# The studio by itself, in the browser — no driver: MicroPython as released
+# (src/firmware.py's STOCK — keep them together, with firmware.micropython),
+# written by esptool over Web Serial, and the runtime compiled to .mpy there.
+browser:
+  firmware:
+    url: https://micropython.org/resources/firmware/ESP32_GENERIC-20260824-v1.29.0.bin
+    sha256: e67ad6015a0a504c1fec9aa9bbf589d0432ed28e62546f4f8dd8a147f8bd95f6
+  flash:
+    tool: esptool
+    chip: esp32
+    offset: "0x1000"
