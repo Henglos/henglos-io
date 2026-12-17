@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import * as YAML from "yaml";
-import { PlatformManifestSchema, type BrowserRuntimeOut } from "@henglosio/shared";
+import { PlatformManifestSchema, buildRecordProgram, type BrowserRecordOut, type BrowserRuntimeOut } from "@henglosio/shared";
 import type { IBoardBrowser } from "@henglosio/workflow";
 
 import { PlatformService } from "@/application/services/Platform.service";
 import { readTarEntry } from "@/application/services/Tarball";
-import { BoardNotForBrowser, BrowserFirmwareUnavailable } from "@/application/errors/Workflow.error";
+import { WorkflowCollabService } from "@/application/services/WorkflowCollab.service";
+import { ActionNotFound, BoardNotForBrowser, BrowserFirmwareUnavailable } from "@/application/errors/Workflow.error";
+import { BuildBoardInstall } from "../tasks/BuildBoardInstall";
 import { GetWorkflowUseCase } from "./GetWorkflow.use-case";
 
 // A board's firmware image is a few MB; anything this big isn't one.
@@ -29,6 +31,8 @@ export class BrowserBuildUseCase {
 	constructor(
 		private readonly getWorkflow: GetWorkflowUseCase,
 		private readonly platformService: PlatformService,
+		private readonly collab: WorkflowCollabService,
+		private readonly boardInstall: BuildBoardInstall,
 	) {}
 
 	/**
@@ -51,6 +55,36 @@ export class BrowserBuildUseCase {
 		// Published versions don't change.
 		this.runtimes.set(workflow.platform, out);
 		return out;
+	}
+
+	/**
+	 * What Play stores on the board from the browser: the program's frames,
+	 * what the board needs for it — the components, the attached files, the
+	 * values of the credentials picked (the user's own, as a driver gets them)
+	 * — and the components' sources, for the browser to compile.
+	 *
+	 * @throws WorkflowNotFound/OperationNotPermitted (GetWorkflowUseCase),
+	 *   ActionNotFound for a workflow with nothing to run; BuildBoardInstall's errors.
+	 */
+	async record(userId: string, workflowId: string): Promise<BrowserRecordOut> {
+		// Whose it is first; then the live collab doc flushed, so the program is what's on screen.
+		await this.getWorkflow.execute(userId, workflowId);
+		await this.collab.persistNow(workflowId);
+		const { workflow } = await this.getWorkflow.execute(userId, workflowId);
+
+		const frames = buildRecordProgram(workflow.data);
+		if (frames.length === 0) throw new ActionNotFound();
+		const install = await this.boardInstall.execute(userId, workflowId, workflow.data);
+		const sources = await this.boardInstall.sources(workflow.data);
+
+		return {
+			frames: frames.map(frame => Buffer.from(frame).toString("base64")),
+			install: {
+				...install,
+				files: install.files.map(file => ({ path: file.path, sha256: file.sha256, data: Buffer.from(file.data).toString("base64") })),
+			},
+			sources,
+		};
 	}
 
 	/** The workflow's platform package (.tgz), as published. */

@@ -49,6 +49,9 @@ function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+const toHex = (data: Uint8Array) => [...data].map(byte => byte.toString(16).padStart(2, "0")).join("");
+const fromHex = (hex: string) => new Uint8Array((hex.match(/../g) ?? []).map(pair => Number.parseInt(pair, 16)));
+
 /** A JSON string is a valid Python str literal — for paths, hex, base64. */
 export function pyString(text: string): string {
 	return JSON.stringify(text);
@@ -229,6 +232,38 @@ export class ReplSession {
 		lines.push("_f.close()");
 		await this.exec(lines.join("\n"), Math.max(30000, data.length / 4));
 	}
+
+	// ── Session frames ────────────────────────────────────────────────────────
+
+	/**
+	 * Sends `frames` (STX..ETX, one or several back to back) to the runtime
+	 * (hio/tools/repl.py) and resolves to the bytes it answered — frames for
+	 * the caller to parse. They travel as hex inside a Python call, so their
+	 * ETX (0x03 = Ctrl-C) never reaches the wire raw. An action may hold the
+	 * board up to a minute on purpose (WiFi Connect, HTTP Request).
+	 *
+	 * @throws ReplError when the runtime isn't on the board (flash it) or doesn't answer.
+	 */
+	async exchangeFrames(frames: Uint8Array, timeoutMs = 75_000): Promise<Uint8Array> {
+		if (!this.exchangeLoaded) {
+			try {
+				await this.exec("from hio.tools.repl import exchange");
+			} catch (err) {
+				if (err instanceof ReplError && /ImportError|no module named/i.test(err.message)) {
+					throw new ReplError("The board has no HenglosIO runtime — flash the workflow first.", err.stderr);
+				}
+				throw err;
+			}
+			this.exchangeLoaded = true;
+		}
+
+		const stdout = await this.exec(`exchange(${pyString(toHex(frames))})`, timeoutMs);
+		const match = /<<([0-9a-f]*)>>/.exec(stdout);
+		if (!match) throw new ReplError(`No answer from the runtime: ${JSON.stringify(stdout)}`);
+		return fromHex(match[1]!);
+	}
+
+	private exchangeLoaded = false;
 
 	// ── Closing ───────────────────────────────────────────────────────────────
 

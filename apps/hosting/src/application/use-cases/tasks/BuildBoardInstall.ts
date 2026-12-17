@@ -10,6 +10,8 @@ import { InvalidPlatformSettings, InvalidWorkflowFile, UnsupportedCapability } f
 import { PlatformNotFound } from "@/application/errors/services/Platform.error";
 import { GetPlatformSettingsUseCase } from "../platform/GetPlatformSettings.use-case";
 import { CredentialService } from "@/application/services/Credential.service";
+import { PackageRegistryService } from "@/application/services/PackageRegistry.service";
+import type { AccountPackage } from "@/domain/entities/AccountPackage";
 import { createHash } from "crypto";
 
 /**
@@ -33,14 +35,40 @@ export class BuildBoardInstall {
 		@Inject("IWorkflowRepository") private readonly workflowRepository: IWorkflowRepository,
 		private readonly getPlatformSettings: GetPlatformSettingsUseCase,
 		private readonly credentials: CredentialService,
+		private readonly registry: PackageRegistryService,
 	) {}
 
 	// A component's packageId is an AccountPackage id — or, on workflows
 	// older than that, a PackageLink id (same fallback as UpdateWorkflow).
 	private async spec(packageId: string): Promise<{ name: string; version: string } | null> {
-		const direct = await this.accountPackageRepository.findById(packageId);
-		const accountPackage = direct ?? (await this.packageLinkRepository.findById(packageId))?.accountPackage ?? null;
+		const accountPackage = await this.accountPackage(packageId);
 		return accountPackage ? { name: accountPackage.pkg.spec, version: accountPackage.pkg.version } : null;
+	}
+
+	private async accountPackage(packageId: string): Promise<AccountPackage | null> {
+		const direct = await this.accountPackageRepository.findById(packageId);
+		return direct ?? (await this.packageLinkRepository.findById(packageId))?.accountPackage ?? null;
+	}
+
+	/**
+	 * Every MicroPython module of the components `workflow` uses — by
+	 * "name@version", then path in the package — what a browser compiles them
+	 * from (a driver has the packages themselves). Read from each package's
+	 * registry, with the account's token for a private one.
+	 *
+	 * @throws RegistryDownloadFailed.
+	 */
+	async sources(workflow: IWorkflowRuntime): Promise<Record<string, Record<string, string>>> {
+		const sources: Record<string, Record<string, string>> = {};
+		for (const component of this.resolve.execute(workflow).components) {
+			const accountPackage = await this.accountPackage(component.packageId);
+			if (!accountPackage) continue;
+			const { spec, version, registry } = accountPackage.pkg;
+			const key = `${spec}@${version}`;
+			if (sources[key]) continue;
+			sources[key] = Object.fromEntries(await this.registry.readSources(key, registry, accountPackage.token ?? undefined));
+		}
+		return sources;
 	}
 
 	/**

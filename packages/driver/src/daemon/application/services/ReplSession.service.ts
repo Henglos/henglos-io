@@ -1,4 +1,4 @@
-import { ReplSession as BoardRepl, REPL_BAUDRATE, ReplError, pyString } from "@henglosio/machine";
+import { ReplSession as BoardRepl, REPL_BAUDRATE, ReplError } from "@henglosio/machine";
 import { FrameType, parseDebug, parseFrame, type ParsedFrame } from "@henglosio/shared";
 import { NodeSerialLink, type CreatePort } from "../../infrastructure/serial/NodeSerialLink.js";
 import { serialLines } from "./SerialLines.js";
@@ -22,8 +22,6 @@ export type ExchangeResult = {
 /** A session on a board's raw REPL, over a serial port of this computer. */
 export class ReplSession extends BoardRepl {
 
-	private exchangeLoaded = false;
-
 	// Opens `path` and gets the board into the raw REPL — retrying for a few
 	// seconds, since opening the port can reset the board (DTR/RTS) and the REPL
 	// only answers once it booted. `createPort`: tests pass a mock.
@@ -40,16 +38,7 @@ export class ReplSession extends BoardRepl {
 	// board up to a minute on purpose (WiFi Connect, HTTP Request) — same bound
 	// as the hosting's RESPONSE_TIMEOUT_MS.
 	async exchange(frames: Uint8Array, onDebug?: (line: string) => void, timeoutMs = 75_000): Promise<ExchangeResult> {
-		if (!this.exchangeLoaded) {
-			await this.exec("from hio.tools.repl import exchange");
-			this.exchangeLoaded = true;
-		}
-
-		const stdout = await this.exec(`exchange(${pyString(Buffer.from(frames).toString("hex"))})`, timeoutMs);
-		const match = /<<([0-9a-f]*)>>/.exec(stdout);
-		if (!match) throw new ReplError(`No answer from the runtime: ${JSON.stringify(stdout)}`);
-
-		let data: Uint8Array = Buffer.from(match[1]!, "hex");
+		let data = await this.exchangeFrames(frames, timeoutMs);
 		const result: ExchangeResult = { frames: [], response: undefined };
 
 		for (;;) {

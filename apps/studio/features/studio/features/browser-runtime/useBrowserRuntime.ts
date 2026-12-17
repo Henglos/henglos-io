@@ -7,11 +7,12 @@ import { WorkflowAtom } from "../../store/workflow.store";
 import { ActiveTaskAtom, ActiveTaskIdAtom, ActiveTaskSinceAtom, TaskEventsAtom } from "../../store/logs.store";
 import { compileInBrowser, lastBrowserBuild } from "./browserCompile";
 import { flashInBrowser, type UserStep } from "./browserFlash";
+import { recordInBrowser } from "./browserRecord";
 import { isBrowserTask, runBrowserTask, type BrowserTaskSink } from "./browserTask";
 import { driveAccessSupported, webSerialSupported } from "./webSerial";
 
 /**
- * Compile and Flash run by the studio itself, in the browser — for a board
+ * Compile, Flash and Play run by the studio itself, in the browser — for a board
  * whose package says how (its manifest's `browser`): no driver, no build
  * machine. Their events go to the Logs panel like a driver's task's.
  *
@@ -75,13 +76,27 @@ export function useBrowserRuntime() {
 			try {
 				const build = lastBrowserBuild(workflow.id, board.micropython) ?? await compileInBrowser(workflow.id, board, ctx);
 				await flashInBrowser({ workflowId: workflow.id, board, build, port, ask }, ctx);
-				ctx.info("The board runs the runtime now — play the workflow with a driver to send it its program.");
+				ctx.info("The board runs the runtime now — press Play to send it the workflow.");
 			} finally {
 				release?.();
 				setStep(null);
 			}
 		}).catch(() => {});
 	}, [workflow, board, sink, setStep]);
+
+	// Play: the workflow stored on the board, to play on its own — what a
+	// driver's record task does, over Web Serial.
+	const record = useCallback(async (port: SerialPort) => {
+		if (!workflow || !board) return;
+		await runBrowserTask("record", sink, async ctx => {
+			const release = holdBoard(port, "a Play");
+			try {
+				await recordInBrowser({ workflowId: workflow.id, board, port }, ctx);
+			} finally {
+				release();
+			}
+		}).catch(() => {});
+	}, [workflow, board, sink]);
 
 	const unsupported = !webSerialSupported()
 		? "Flashing from the browser needs Web Serial — Chrome or Edge, on HTTPS or localhost."
@@ -92,6 +107,6 @@ export function useBrowserRuntime() {
 	// A compile or flash of this page under way: another waits for it to end.
 	const running = !!activeTask && isBrowserTask(activeTask.id) && activeTask.status === "running";
 
-	return { board, available: !!board, unsupported, compile, flash, step, running };
+	return { board, available: !!board, unsupported, compile, flash, record, step, running };
 
 }

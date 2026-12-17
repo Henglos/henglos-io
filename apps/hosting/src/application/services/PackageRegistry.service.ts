@@ -207,6 +207,22 @@ export class PackageRegistryService {
 	}
 
 	/**
+	 * A package's MicroPython modules — every .py in it, by path relative to
+	 * its root — what a browser compiles a component's actions from (the
+	 * driver has the package itself).
+	 *
+	 * @param spec `name@version`.
+	 * @throws RegistryDownloadFailed.
+	 */
+	async readSources(spec: string, registryUrl = this.defaultRegistryUrl, token?: string): Promise<Map<string, string>> {
+		const isSource = (relativePath: string) => relativePath.endsWith('.py') && !relativePath.startsWith('node_modules/');
+		const local = await this.findLocal(spec, registryUrl);
+		return local
+			? this.localPackages.readFiles(local.dir, isSource)
+			: this.streamFiles(spec, registryUrl, token, isSource);
+	}
+
+	/**
 	 * Reads only the package.json and the *.yaml files, straight from the tarball's stream, never extracting the
 	 * package to disk — src/, build/ and any other large file are drained by
 	 * the tar.Parser itself (via `filter`) and never buffered.
@@ -214,11 +230,16 @@ export class PackageRegistryService {
 	 * @returns Their contents, by path relative to the package's root.
 	 */
 	private streamMetadataFiles(spec: string, registryUrl: string, token?: string): Promise<Map<string, string>> {
+		return this.streamFiles(spec, registryUrl, token, (relativePath) => this.isMetadataFile(relativePath));
+	}
+
+	// The tarball's files `wanted` accepts (by path relative to the package's root), from its stream.
+	private streamFiles(spec: string, registryUrl: string, token: string | undefined, wanted: (relativePath: string) => boolean): Promise<Map<string, string>> {
 		const files = new Map<string, string>();
 
 		const run = pacote.tarball.stream(spec, (stream) => new Promise<void>((resolve, reject) => {
 			const parser = new TarParser({
-				filter: (entryPath) => this.isMetadataFile(this.stripPackageRoot(entryPath)),
+				filter: (entryPath) => wanted(this.stripPackageRoot(entryPath)),
 			});
 
 			parser.on('entry', (entry) => {

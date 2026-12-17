@@ -5,6 +5,7 @@ import path from "path";
 import { injectable } from "tsyringe";
 import { BUILD_INFO, type BuildInfo } from "@henglosio/machine";
 import type { StepContext } from "@henglosio/machine";
+import { MpyCompileError, MpyCompilerUnavailable, type InstallCompiler, type MpyCompiled, type MpyModule } from "@henglosio/machine";
 import { createLogger } from "../../infrastructure/logger/Logger.js";
 import { WorkflowMachines } from "./WorkflowMachines.service.js";
 import { WorkflowService } from "./WorkflowService.service.js";
@@ -18,22 +19,12 @@ const log = createLogger("mpy");
 // only for what isn't cached here yet: the cache is keyed by that mpy-cross (the
 // build's BUILD_INFO says which), so a Play with nothing new starts no machine.
 
-/** A module to compile. `name`: the path tracebacks on the board show (components/display/print.py). */
-export type MpyModule = { name: string; source: string };
-
-/** Compiled modules, by name, and the .mpy version they're for (their header's). */
-export type MpyCompiled = { version: number; mpy: Map<string, Uint8Array> };
+// The modules, what they compile to, and the errors: @henglosio/machine's
+// (syncBoard compiles with them — the browser's mpy-cross too).
+export { MpyCompileError, MpyCompilerUnavailable, type MpyCompiled, type MpyModule };
 
 /** What BoardInstaller compiles with — MpyCompiler for a workflow, or a fake in tests. */
-export interface ModuleCompiler {
-	compile(modules: MpyModule[]): Promise<MpyCompiled>;
-}
-
-/** A component's script didn't compile — the message has mpy-cross's errors. */
-export class MpyCompileError extends Error {}
-
-/** There's no board's mpy-cross to compile with: the workflow wasn't compiled (yet) on this driver. */
-export class MpyCompilerUnavailable extends Error {}
+export type ModuleCompiler = InstallCompiler;
 
 /**
  * Compiles MicroPython modules to .mpy with the board's mpy-cross, in the

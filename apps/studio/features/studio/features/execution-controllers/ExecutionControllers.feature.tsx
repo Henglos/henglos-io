@@ -101,7 +101,27 @@ export const ExecutionControllers = () => {
 		await browser.flash(port);
 	};
 
+	// Play from the browser, on the device picked — none picked: this click
+	// opens the browser's port picker (the gesture it needs).
+	const onBrowserRecord = async () => {
+		if (!browser.board || browser.unsupported) return;
+		let port = selectedDevice ? browserPort(selectedDevice) : null;
+		if (!port) {
+			try {
+				port = await navigator.serial.requestPort();
+			} catch {
+				return;   // none picked
+			}
+			const device = browserDevice(port);
+			setDevices(prev => prev.some(known => known.port === device.port) ? prev : [...prev, device]);
+			setSelectedDevice(device);
+		}
+		await flush();
+		await browser.record(port);
+	};
+
 	const onRecordHandler = async () => {
+		if (inBrowser) return onBrowserRecord();
 		if (!workflow || !driverConnection || !selectedDevice || !selectedBaudrate) return;
 		await flush();
 		const taskId = await recordWorkflow(driverConnection.id, workflow.id, selectedDevice.port, selectedBaudrate);
@@ -191,7 +211,14 @@ export const ExecutionControllers = () => {
 				/>
 			)}
 
-			<Button.Root variant="ghost" disabled={!workflow || !driverConnection || !selectedDevice} onClick={onRecordHandler}>
+			<Button.Root
+				variant="ghost"
+				disabled={!workflow || (inBrowser ? browser.running || !!browser.unsupported : !driverConnection || !selectedDevice)}
+				onClick={() => void onRecordHandler()}
+				title={inBrowser
+					? browser.unsupported ?? `Play from the browser${selectedDevice ? ` — ${selectedDevice.port}` : ""}: the workflow stored on the board, to play on its own`
+					: driverConnection ? "Play" : noDriver}
+			>
 				<Button.Icon>
 					<Play size={14} />
 				</Button.Icon>

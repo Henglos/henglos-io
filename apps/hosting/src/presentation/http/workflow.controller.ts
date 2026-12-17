@@ -3,6 +3,7 @@ import {
 	Controller,
 	Delete,
 	Get,
+	HttpCode,
 	Param,
 	Patch,
 	Post,
@@ -46,6 +47,7 @@ import {
 	type UpdateWorkflowIn,
 	type UpdateWorkflowOut,
 	type ImportWorkflowOut,
+	type BrowserRecordOut,
 	type BrowserRuntimeOut,
 	HIO_MAX_BYTES,
 } from '@henglosio/shared';
@@ -172,6 +174,23 @@ export class WorkflowController {
 			'Access-Control-Expose-Headers': 'Content-Disposition',
 		});
 		return new StreamableFile(firmware.data);
+	}
+
+	/**
+	 * POST /workflows/:workflowId/browser/record — what Play stores on the board
+	 * from the browser: the program's frames, what to install for it (the
+	 * credentials' values included) and the components' sources. Not cached.
+	 */
+	@Post(':workflowId/browser/record')
+	@HttpCode(200)
+	@UseGuards(AuthGuard)
+	async browserRecord(
+		@AuthUser() minimalUser: MinimalUser,
+		@Param('workflowId') workflowId: string,
+		@Res({ passthrough: true }) res: Response,
+	): Promise<BrowserRecordOut> {
+		res.set({ 'Cache-Control': 'no-store' });
+		return this.browserBuildUseCase.record(minimalUser.userId, workflowId);
 	}
 
 	/** POST /workflows — a new workflow on one of the user's boards (`name`, `description`, `boardId`, `platform?`). */

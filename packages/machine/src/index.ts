@@ -50,6 +50,21 @@ export {
 	type InstallTarget,
 } from "./install/installWorkflow.js";
 
+export {
+	syncBoard,
+	relativeImports,
+	sha256Hex,
+	MpyCompileError,
+	MpyCompilerUnavailable,
+	type BoardFiles as SyncBoardFiles,
+	type InstallCompiler,
+	type InstallPlan,
+	type InstallProgress,
+	type MpyCompiled,
+	type MpyModule,
+	type PackageSources,
+} from "./install/syncBoard.js";
+
 export { readTar, readPackage, gunzip } from "./tar.js";
 export {
 	compileRuntime,

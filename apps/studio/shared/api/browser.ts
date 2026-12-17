@@ -1,5 +1,5 @@
 import { http } from "@shared/lib/http";
-import type { BrowserRuntimeOut } from "@henglosio/shared/browser";
+import type { BrowserRecordOut, BrowserRuntimeOut } from "@henglosio/shared/browser";
 
 // What the studio compiles and flashes with when it runs a workflow by itself,
 // in the browser — no driver (features/browser-runtime).
@@ -20,4 +20,10 @@ export const getBrowserPlatform = async (workflowId: string): Promise<Uint8Array
 export const getBrowserFirmware = async (workflowId: string): Promise<Uint8Array> => {
 	const { data } = await http.get<ArrayBuffer>(`/workflows/${workflowId}/browser/firmware`, { responseType: "arraybuffer" });
 	return new Uint8Array(data);
+};
+
+/** What Play stores on the board from the browser: the program's frames, what to install, and the components' sources. */
+export const getBrowserRecord = async (workflowId: string): Promise<BrowserRecordOut> => {
+	const { data } = await http.post<BrowserRecordOut>(`/workflows/${workflowId}/browser/record`);
+	return data;
 };
