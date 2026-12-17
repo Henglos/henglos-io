@@ -14,7 +14,7 @@ import { MainModule } from './Main.module';
 import { VersioningType } from '@nestjs/common';
 import { ExceptionInterceptor } from './infrastructure/http/interceptors/Exception.interceptor';
 import { ConfigService } from '@nestjs/config';
-import { Env } from './config/env.schema';
+import { Env, corsOrigins } from './config/env.schema';
 
 const bootstrap = async () => {
 	const app = await NestFactory.create(MainModule);
@@ -49,7 +49,7 @@ const bootstrap = async () => {
 	const corsOrigin = config.get('HIO_CORS_ORIGIN', { infer: true });
 
 	app.enableCors({
-		origin: corsOrigin === '*' ? true : corsOrigin.split(',').map((o) => o.trim()),
+		origin: corsOrigin.trim() === '*' ? true : (corsOrigins(corsOrigin) as string[]),
 		methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
 		credentials: true,
 	});

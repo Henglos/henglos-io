@@ -6,7 +6,7 @@ import { User } from '@/domain/entities/User';
 import type { IAuthStrategy, NewAccount } from '@/domain/interfaces/IAuthStrategy.interface';
 import { type IUserRepository } from '@/domain/repositories/IUserRepository.repo';
 import { Email } from '@/domain/value-object/Email';
-import type { Env } from '@/config/env.schema';
+import { corsOrigins, type Env } from '@/config/env.schema';
 
 /** What signing in with "clerk" takes: the studio's Clerk session token. */
 type ClerkAuthInput = { token?: unknown };
@@ -36,7 +36,7 @@ export class ClerkAuthStrategy implements IAuthStrategy {
 		this.secretKey = config.get('HIO_CLERK_SECRET_KEY', { infer: true });
 		const parties = config.get('HIO_CLERK_AUTHORIZED_PARTIES', { infer: true });
 		this.authorizedParties = parties
-			? parties.split(',').map(party => party.trim()).filter(Boolean)
+			? corsOrigins(parties).filter((origin): origin is string => origin !== null)
 			: [new URL(config.get('HIO_PUBLIC_URL', { infer: true })).origin];
 		this.clerk = this.secretKey ? createClerkClient({ secretKey: this.secretKey }) : null;
 	}

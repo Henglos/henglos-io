@@ -1,6 +1,26 @@
 import zod from "zod";
 
 /**
+ * HIO_CORS_ORIGIN's addresses as origins (scheme://host[:port] — a path, a
+ * trailing / or quotes around one are dropped); null for one that isn't an
+ * http(s) address.
+ */
+export function corsOrigins(value: string): (string | null)[] {
+	return value
+		.split(",")
+		.map((entry) => entry.trim().replace(/^["']|["']$/g, ""))
+		.filter(Boolean)
+		.map((entry) => {
+			try {
+				const url = new URL(entry);
+				return url.protocol === "http:" || url.protocol === "https:" ? url.origin : null;
+			} catch {
+				return null;
+			}
+		});
+}
+
+/**
  * The hosting's settings — environment variables (or apps/hosting/.env),
  * checked when it starts: a missing or invalid one stops it with the reason.
  * See example.env.
@@ -39,7 +59,10 @@ export const EnvSchema = zod.object({
 	HIO_LOCAL_PACKAGES: zod.string().optional(),
 
 	// The origins the browser may call the API from: `*`, or a comma-separated list.
-	HIO_CORS_ORIGIN: zod.string().default("*"),
+	HIO_CORS_ORIGIN: zod.string().default("*").refine(
+		(value) => value.trim() === "*" || corsOrigins(value).every((origin) => origin !== null),
+		"must be * or a comma-separated list of http(s) addresses (https://studio.example.com)",
+	),
 
 	// Requests a minute one address may make to the API (see RateLimit.guard);
 	// signing in, registering and pairing a driver have tighter limits of their
