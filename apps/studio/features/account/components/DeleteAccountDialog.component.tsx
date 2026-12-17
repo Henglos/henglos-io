@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button, Dialog, Input, Text } from "@henglosio/ui";
 import { Loader2, Trash2, X } from "lucide-react";
-import { DELETE_ACCOUNT_PHRASE } from "@henglosio/shared";
+import { DELETE_ACCOUNT_PHRASE } from "@henglosio/shared/browser";
 import { deleteAccount } from "@shared/api";
 import { LabeledField } from "@/shared/components/LabeledField.component";
 
