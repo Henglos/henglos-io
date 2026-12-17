@@ -1,3 +1,5 @@
+// @henglosio/shared's CJS build pulls uuid (ESM-only), which jest can't load — see actionResponse.spec.ts.
+jest.mock('uuid', () => ({ v4: () => '00000000-0000-4000-8000-000000000000' }));
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +13,7 @@ import { UserSqliteRepo } from '@/infrastructure/database/drizzle/sqlite/UserSql
 import type { SqliteConnection } from '@/infrastructure/database/drizzle/sqlite/SqliteConnection';
 import { ChangePasswordUseCase } from '@/application/use-cases/account/ChangePassword.use-case';
 import { DeleteAccountUseCase } from '@/application/use-cases/account/DeleteAccount.use-case';
+import { DELETE_ACCOUNT_PHRASE } from '@henglosio/shared';
 import { AccountDeleteNotConfirmed, PasswordNotSet, WrongCurrentPassword } from '@/application/errors/use-cases/Auth.error';
 import { User } from '@/domain/entities/User';
 import { Password } from '@/domain/value-object/Password';
@@ -59,26 +62,19 @@ describe('ChangePasswordUseCase', () => {
 
 describe('DeleteAccountUseCase', () => {
 
-	it('deletes with the right password', async () => {
-		const repo = repoOf(await userWith(true));
-		await new DeleteAccountUseCase(repo as never).execute('u1', { password: PASSWORD });
+	it.each([true, false])('deletes with the phrase typed, whether or not it has a password (%s)', async (hasPassword) => {
+		const repo = repoOf(await userWith(hasPassword));
+		await new DeleteAccountUseCase(repo as never).execute('u1', ` ${DELETE_ACCOUNT_PHRASE} `);
 		expect(repo.delete).toHaveBeenCalledWith('u1');
 	});
 
-	it('refuses a wrong password, or the email in its place', async () => {
+	it('refuses anything else — the password and the email too', async () => {
 		const repo = repoOf(await userWith(true));
 		const use = new DeleteAccountUseCase(repo as never);
-		await expect(use.execute('u1', { password: 'Wrong1234' })).rejects.toMatchObject({ id: new AccountDeleteNotConfirmed().id });
-		await expect(use.execute('u1', { email: 'ada@example.com' })).rejects.toMatchObject({ id: new AccountDeleteNotConfirmed().id });
+		for (const typed of [PASSWORD, 'ada@example.com', 'sudo account', DELETE_ACCOUNT_PHRASE.toUpperCase(), '']) {
+			await expect(use.execute('u1', typed)).rejects.toMatchObject({ id: new AccountDeleteNotConfirmed().id });
+		}
 		expect(repo.delete).not.toHaveBeenCalled();
-	});
-
-	it('takes the email for an account made through a provider', async () => {
-		const repo = repoOf(await userWith(false));
-		const use = new DeleteAccountUseCase(repo as never);
-		await expect(use.execute('u1', { email: 'someone@else.com' })).rejects.toMatchObject({ id: new AccountDeleteNotConfirmed().id });
-		await use.execute('u1', { email: ' ADA@example.com ' });
-		expect(repo.delete).toHaveBeenCalledWith('u1');
 	});
 
 });

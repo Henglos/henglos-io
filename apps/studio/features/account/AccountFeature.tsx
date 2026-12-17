@@ -116,7 +116,7 @@ export const AccountFeature = () => {
 
 			</section>
 
-			{account && <DeleteAccountDialog account={account} open={deleting} onClose={() => setDeleting(false)} onDeleted={logout} />}
+			<DeleteAccountDialog open={deleting} onClose={() => setDeleting(false)} onDeleted={logout} />
 
 		</main>
 

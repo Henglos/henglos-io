@@ -4,20 +4,19 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button, Dialog, Input, Text } from "@henglosio/ui";
 import { Loader2, Trash2, X } from "lucide-react";
-import type { AccountOut } from "@henglosio/shared";
+import { DELETE_ACCOUNT_PHRASE } from "@henglosio/shared";
 import { deleteAccount } from "@shared/api";
 import { LabeledField } from "@/shared/components/LabeledField.component";
 
-type Props = { account: AccountOut; open: boolean; onClose: () => void; onDeleted: () => void };
+type Props = { open: boolean; onClose: () => void; onDeleted: () => void };
 
 /**
- * Deleting the account, confirmed the way it signs in: its password — or, for
- * one made through a provider (no password its owner knows), its email.
+ * Deleting the account, confirmed with a phrase typed (DELETE_ACCOUNT_PHRASE) —
+ * the same however it signs in.
  */
-export const DeleteAccountDialog = ({ account, open, onClose, onDeleted }: Props) => {
+export const DeleteAccountDialog = ({ open, onClose, onDeleted }: Props) => {
 
 	const [value, setValue] = useState("");
-	const withPassword = account.hasPassword;
 
 	const { mutate, isPending } = useMutation({
 		mutationFn: deleteAccount,
@@ -26,8 +25,8 @@ export const DeleteAccountDialog = ({ account, open, onClose, onDeleted }: Props
 	});
 
 	const close = () => { setValue(""); onClose(); };
-	const ready = (withPassword ? value.length > 0 : value.trim().toLowerCase() === account.email.toLowerCase()) && !isPending;
-	const submit = () => { if (ready) mutate(withPassword ? { password: value } : { email: value }); };
+	const ready = value.trim() === DELETE_ACCOUNT_PHRASE && !isPending;
+	const submit = () => { if (ready) mutate({ confirmation: value }); };
 
 	return (
 		<Dialog.Root open={open} onOpenChange={next => { if (!next) close(); }}>
@@ -53,13 +52,14 @@ export const DeleteAccountDialog = ({ account, open, onClose, onDeleted }: Props
 						</Text>
 						<LabeledField
 							htmlFor="delete-confirmation"
-							label={withPassword ? "Your password, to confirm" : <>Type <span className="font-mono text-fg break-all">{account.email}</span> to confirm</>}
+							label={<>Type <span className="font-mono text-fg">{DELETE_ACCOUNT_PHRASE}</span> to confirm</>}
 						>
 							<Input.Root>
 								<Input.Field
 									id="delete-confirmation"
-									type={withPassword ? "password" : "text"}
-									autoComplete={withPassword ? "current-password" : "off"}
+									type="text"
+									autoComplete="off"
+									spellCheck={false}
 									value={value}
 									onChange={event => setValue(event.target.value)}
 									autoFocus

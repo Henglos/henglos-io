@@ -20,10 +20,12 @@ export const ChangePasswordInSchema = zod.object({
 	newPassword: zod.string().min(1),
 });
 
-/** DELETE /accounts — confirmed with the password, or (no password) the account's email. */
+/** What the owner types to delete their account — the same however it signs in. */
+export const DELETE_ACCOUNT_PHRASE = "sudo account delete";
+
+/** DELETE /accounts — confirmed with DELETE_ACCOUNT_PHRASE, typed. */
 export const DeleteAccountInSchema = zod.object({
-	password: zod.string().optional(),
-	email: zod.string().optional(),
+	confirmation: zod.string(),
 });
 
 /** DELETE /accounts — the account is gone. */

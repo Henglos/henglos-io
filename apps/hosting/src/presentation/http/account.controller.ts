@@ -65,7 +65,7 @@ export class AccountController {
 		@Body(new ZodValidationPipe(DeleteAccountInSchema)) body: DeleteAccountIn,
 	): Promise<DeleteAccountOut> {
 
-		await this.deleteAccountUseCase.execute(minimalUser.userId, body ?? {});
+		await this.deleteAccountUseCase.execute(minimalUser.userId, body.confirmation);
 
 		return { status: "deleted" };
 
