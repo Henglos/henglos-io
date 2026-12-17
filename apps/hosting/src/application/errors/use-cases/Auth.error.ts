@@ -90,11 +90,20 @@ export class PasswordNotSet extends BaseError {
 
 }
 
-/** Deleting the account: the confirmation (its password, or its email) doesn't match. */
+/** Deleting the account: the phrase typed isn't DELETE_ACCOUNT_PHRASE. */
 export class AccountDeleteNotConfirmed extends BaseError {
 
 	constructor() {
 		super(400, "account_delete_not_confirmed");
+	}
+
+}
+
+/** Deleting the account: the sign-in provider (Clerk) couldn't delete them — nothing was deleted. */
+export class IdentityDeleteFailed extends BaseError {
+
+	constructor() {
+		super(502, "identity_delete_failed");
 	}
 
 }

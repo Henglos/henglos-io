@@ -14,7 +14,7 @@ import type { SqliteConnection } from '@/infrastructure/database/drizzle/sqlite/
 import { ChangePasswordUseCase } from '@/application/use-cases/account/ChangePassword.use-case';
 import { DeleteAccountUseCase } from '@/application/use-cases/account/DeleteAccount.use-case';
 import { DELETE_ACCOUNT_PHRASE } from '@henglosio/shared';
-import { AccountDeleteNotConfirmed, PasswordNotSet, WrongCurrentPassword } from '@/application/errors/use-cases/Auth.error';
+import { AccountDeleteNotConfirmed, IdentityDeleteFailed, PasswordNotSet, WrongCurrentPassword } from '@/application/errors/use-cases/Auth.error';
 import { User } from '@/domain/entities/User';
 import { Password } from '@/domain/value-object/Password';
 
@@ -62,18 +62,33 @@ describe('ChangePasswordUseCase', () => {
 
 describe('DeleteAccountUseCase', () => {
 
-	it.each([true, false])('deletes with the phrase typed, whether or not it has a password (%s)', async (hasPassword) => {
+	const identities = () => ({ deleteByEmail: jest.fn().mockResolvedValue(undefined) });
+
+	it.each([true, false])('deletes with the phrase typed, whether or not it has a password (%s) — at the provider first', async (hasPassword) => {
 		const repo = repoOf(await userWith(hasPassword));
-		await new DeleteAccountUseCase(repo as never).execute('u1', ` ${DELETE_ACCOUNT_PHRASE} `);
+		const provider = identities();
+		await new DeleteAccountUseCase(repo as never, provider).execute('u1', ` ${DELETE_ACCOUNT_PHRASE} `);
+		expect(provider.deleteByEmail).toHaveBeenCalledWith('ada@example.com');
 		expect(repo.delete).toHaveBeenCalledWith('u1');
+		expect(provider.deleteByEmail.mock.invocationCallOrder[0]).toBeLessThan(repo.delete.mock.invocationCallOrder[0]);
 	});
 
 	it('refuses anything else — the password and the email too', async () => {
 		const repo = repoOf(await userWith(true));
-		const use = new DeleteAccountUseCase(repo as never);
+		const provider = identities();
+		const use = new DeleteAccountUseCase(repo as never, provider);
 		for (const typed of [PASSWORD, 'ada@example.com', 'sudo account', DELETE_ACCOUNT_PHRASE.toUpperCase(), '']) {
 			await expect(use.execute('u1', typed)).rejects.toMatchObject({ id: new AccountDeleteNotConfirmed().id });
 		}
+		expect(provider.deleteByEmail).not.toHaveBeenCalled();
+		expect(repo.delete).not.toHaveBeenCalled();
+	});
+
+	it('the provider failing keeps the account — to try again', async () => {
+		const repo = repoOf(await userWith(false));
+		const provider = { deleteByEmail: jest.fn().mockRejectedValue(new IdentityDeleteFailed()) };
+		await expect(new DeleteAccountUseCase(repo as never, provider).execute('u1', DELETE_ACCOUNT_PHRASE))
+			.rejects.toMatchObject({ id: 'identity_delete_failed' });
 		expect(repo.delete).not.toHaveBeenCalled();
 	});
 

@@ -63,6 +63,8 @@ import { WorkflowPackagesService } from "./WorkflowPackages.service";
 		BoardFilesTaskService,
 		DebugSessionsService,
 		WorkflowPackagesService,
+		// Its "IIdentityProvider" too (Clerk), for DeleteAccountUseCase.
+		AuthModule,
 	]
 })
 export class ServiceModule {}

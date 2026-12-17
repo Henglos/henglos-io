@@ -3,9 +3,15 @@ jest.mock('uuid', () => ({ v4: () => '00000000-0000-4000-8000-000000000000' }));
 
 const verifyToken = jest.fn();
 const getUser = jest.fn();
+const getUserList = jest.fn();
+const deleteUser = jest.fn();
 jest.mock('@clerk/backend', () => ({
 	verifyToken: (...args: unknown[]) => verifyToken(...args),
-	createClerkClient: () => ({ users: { getUser: (...args: unknown[]) => getUser(...args) } }),
+	createClerkClient: () => ({ users: {
+		getUser: (...args: unknown[]) => getUser(...args),
+		getUserList: (...args: unknown[]) => getUserList(...args),
+		deleteUser: (...args: unknown[]) => deleteUser(...args),
+	} }),
 }));
 
 import { ClerkAuthStrategy } from '@/infrastructure/auth/ClerkAuthStrategy.impl';
@@ -97,6 +103,35 @@ describe('ClerkAuthStrategy', () => {
 		const strategy = new ClerkAuthStrategy(users, config(CLERK));
 		await expect(strategy.authenticate({ token: 'session' })).rejects.toMatchObject({ id: 'provider_email_not_verified' });
 		expect(users.findByEmail).not.toHaveBeenCalled();
+	});
+
+});
+
+describe('ClerkAuthStrategy.deleteByEmail', () => {
+
+	const users = {} as IUserRepository;
+	beforeEach(() => jest.clearAllMocks());
+
+	it("deletes the Clerk user with exactly that email — not one whose email only contains it", async () => {
+		getUserList.mockResolvedValue({ data: [
+			person({ id: 'user_1' }),
+			person({ id: 'user_2', emailAddresses: [{ id: 'idn_2', emailAddress: 'xana@example.com' }] }),
+		] });
+		await new ClerkAuthStrategy(users, config(CLERK)).deleteByEmail(' Ana@Example.com ');
+
+		expect(getUserList).toHaveBeenCalledWith(expect.objectContaining({ emailAddress: ['ana@example.com'] }));
+		expect(deleteUser.mock.calls).toEqual([['user_1']]);
+	});
+
+	it('does nothing while Clerk isn\'t set up', async () => {
+		await new ClerkAuthStrategy(users, config({ HIO_PUBLIC_URL: 'https://hio.example.com' })).deleteByEmail('ana@example.com');
+		expect(getUserList).not.toHaveBeenCalled();
+	});
+
+	it('a Clerk that fails is IdentityDeleteFailed', async () => {
+		getUserList.mockRejectedValue(new Error('503'));
+		await expect(new ClerkAuthStrategy(users, config(CLERK)).deleteByEmail('ana@example.com'))
+			.rejects.toMatchObject({ id: 'identity_delete_failed' });
 	});
 
 });

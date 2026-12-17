@@ -21,6 +21,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 	wrong_current_password:       "The current password is wrong.",
 	password_not_set:             "This account signs in with a provider — change the password there.",
 	account_delete_not_confirmed: "That doesn't match — the account wasn't deleted.",
+	identity_delete_failed:       "Your sign-in (Google, GitHub…) couldn't be deleted — nothing was. Try again in a moment.",
 	operation_not_permitted:      "You don't have permission to do this.",
 
 	// ── workflow ──────────────────────────────────────────────────────────────

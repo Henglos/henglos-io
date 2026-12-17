@@ -7,6 +7,7 @@ import { DatabaseModule } from "../database/Database.module";
  * The sign-in strategies, provided together as "AUTH_STRATEGIES" — what
  * AuthStrategyRegistry is built from. A new way to sign in is added here.
  * Clerk's is always there, and refuses while HIO_CLERK_SECRET_KEY is unset.
+ * Clerk is also "IIdentityProvider": where a deleted account's person goes too.
  */
 @Module({
 	imports: [DatabaseModule],
@@ -17,10 +18,12 @@ import { DatabaseModule } from "../database/Database.module";
 			provide: "AUTH_STRATEGIES",
 			useFactory: (local: LocalAuthStrategy, clerk: ClerkAuthStrategy) => [local, clerk],
 			inject: [LocalAuthStrategy, ClerkAuthStrategy]
-		}
+		},
+		{ provide: "IIdentityProvider", useExisting: ClerkAuthStrategy },
 	],
 	exports: [
-		"AUTH_STRATEGIES"
+		"AUTH_STRATEGIES",
+		"IIdentityProvider",
 	]
 })
 export class AuthModule {}
