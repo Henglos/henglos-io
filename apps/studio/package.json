@@ -22,6 +22,7 @@
     "@henglosio/ui": "workspace:*",
     "@henglosio/workflow": "workspace:*",
     "@hocuspocus/provider": "4.7.0",
+    "@microsoft/clarity": "^1.0.2",
     "@monaco-editor/react": "^4.7.0",
     "@tanstack/react-query": "^5.100.10",
     "@vshymanskyy/mpy-cross-wasm": "https://github.com/vshymanskyy/mpy-cross-wasm/releases/download/v1.2.0/vshymanskyy-mpy-cross-wasm-1.2.0.tgz",
