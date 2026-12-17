@@ -155,6 +155,7 @@ export function useWorkflowCollab(workflowId: string | undefined, ready: boolean
 			id: account.id,
 			name: account.username,
 			color: colorFor(collab.doc.clientID),
+			avatarUrl: account.avatarUrl,
 		} satisfies CollabPresence["user"]);
 	}, [collab, account]);
 

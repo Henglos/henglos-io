@@ -19,7 +19,8 @@ export const WorkflowHistoryAtom = atom({ canUndo: false, canRedo: false });
 
 // ─── Presence ────────────────────────────────────────────────────────────────
 
-export type CollabUser = { id: string; name: string; color: string };
+/** A collaborator: their account (its picture, null without one) and their cursor's color. */
+export type CollabUser = { id: string; name: string; color: string; avatarUrl?: string | null };
 
 export type FlowPoint = { x: number; y: number };
 

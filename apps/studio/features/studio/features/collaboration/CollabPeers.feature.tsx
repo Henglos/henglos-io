@@ -1,5 +1,6 @@
 import { useAtomValue } from "jotai";
 import { Avatar, Text, Tooltip } from "@henglosio/ui";
+import { initialsOf } from "@shared/lib/initials";
 import { CollabPeersAtom, type CollabPeer } from "../../store/collab.store";
 
 // One avatar per person — the same user in two tabs is one presence.
@@ -19,7 +20,9 @@ export const CollabPeers = () => {
 					<Tooltip.Root key={user.id}>
 						<Tooltip.Trigger asChild>
 							<Avatar.Root size="sm" className="border-2" style={{ borderColor: user.color }}>
-								<Avatar.Fallback>{user.name.slice(0, 2).toUpperCase()}</Avatar.Fallback>
+								<Avatar.Fallback>{initialsOf(user.name)}</Avatar.Fallback>
+								{/* Their account's picture (a sign-in provider's) — the initials without one. */}
+								<Avatar.Image src={user.avatarUrl} />
 							</Avatar.Root>
 						</Tooltip.Trigger>
 						<Tooltip.Content side="bottom">
