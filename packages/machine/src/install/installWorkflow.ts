@@ -44,6 +44,12 @@ export type InstallTarget = {
 	port: string | null;
 	/** Where the board is when it has no port: its UF2 drive's name, "its drive"… */
 	bootloader: string;
+	/**
+	 * The board written from scratch, whatever it runs: its firmware written
+	 * and its filesystem left empty — components, files and all — before the
+	 * build goes on it.
+	 */
+	fresh?: boolean;
 };
 
 /**
@@ -67,6 +73,9 @@ export type InstallTarget = {
  *      replacing the runtime that was there — the components are installed by
  *      each session, not here;
  *   3. a soft reset starts main.py.
+ *
+ * `target.fresh`: the firmware is written either way, the flash erased, and
+ * the filesystem checked empty after (a UF2 copy doesn't erase it).
  */
 export async function installWorkflow(build: BuildFiles, target: InstallTarget, host: InstallHost, ctx: InstallContext): Promise<void> {
 	// BUILD_INFO is for the driver (MpyCompiler), not the board.
@@ -89,7 +98,9 @@ export async function installWorkflow(build: BuildFiles, target: InstallTarget, 
 	// stuck, unplugged) — erasing the flash over it would wipe a board that was fine.
 	let repl: ReplSession | null = null;
 	let running: [number, number] | null = null;
-	if (port) {
+	if (target.fresh) {
+		ctx.info("Erasing the board and writing MicroPython...");
+	} else if (port) {
 		try {
 			repl = await host.openRepl(port);
 			running = await repl.mpyVersion();
@@ -100,13 +111,15 @@ export async function installWorkflow(build: BuildFiles, target: InstallTarget, 
 		inBootloader(target, ctx);
 	}
 
-	if (!running || running[0] !== wanted) {
-		ctx.info(running
+	if (target.fresh || !running || running[0] !== wanted) {
+		if (!target.fresh) ctx.info(running
 			? `The board imports mpy v${running[0]}, this build is v${wanted} — flashing MicroPython...`
 			: "No MicroPython on the board — flashing it...");
 		await repl?.close(false);
 		port = await host.flashFirmware(null);
 		repl = await host.openRepl(port, 15000);
+		// Another MicroPython's files don't carry over — and a UF2 copy leaves them.
+		await clearFiles(repl, ctx);
 	}
 
 	// ── 2. Upload ────────────────────────────────────────────────────────
@@ -147,7 +160,8 @@ async function installFrozen(
 	// open at all is a connection problem, not a board to rewrite.
 	let repl: ReplSession | null = null;
 	let running: { micropython: string; buildId: string } | null = null;
-	if (!port) inBootloader(target, ctx);
+	if (target.fresh) ctx.info(`Erasing the board and writing MicroPython ${firmware.micropython} with the runtime...`);
+	else if (!port) inBootloader(target, ctx);
 	else try {
 		repl = await host.openRepl(port);
 		const out = await repl.exec([
@@ -165,7 +179,11 @@ async function installFrozen(
 		await noRepl(port, err, host, ctx);
 	}
 
-	if (running?.buildId === firmware.buildId) {
+	if (target.fresh) {
+		port = await host.flashFirmware({ buildId: firmware.buildId, erase: true });
+		repl = await host.openRepl(port, 15000);
+		await clearFiles(repl, ctx);
+	} else if (running?.buildId === firmware.buildId) {
 		ctx.info(`The board already runs this runtime (build ${firmware.buildId}).`);
 	} else {
 		// Another MicroPython (or none): its filesystem and .mpy files don't carry
@@ -180,6 +198,8 @@ async function installFrozen(
 		repl = null;
 		port = await host.flashFirmware({ buildId: firmware.buildId, erase });
 		repl = await host.openRepl(port, 15000);
+		// An erase that can't reach the filesystem (a UF2 copy) leaves it to this.
+		if (erase) await clearFiles(repl, ctx);
 	}
 
 	// ── 2. Upload ─────────────────────────────────────────────────────────
@@ -221,6 +241,12 @@ async function noRepl(port: string, err: unknown, host: InstallHost, ctx: Instal
 	}
 	const stop = await host.portFailed(port, err);
 	if (stop) throw stop;
+}
+
+// What an erase should have left: an empty filesystem.
+async function clearFiles(repl: ReplSession, ctx: InstallContext): Promise<void> {
+	const removed = await repl.clearFiles();
+	if (removed > 0) ctx.info(`Cleared the ${removed} file(s) left on the board's filesystem.`);
 }
 
 // A target without a port: what the board runs can't be asked — it's in its

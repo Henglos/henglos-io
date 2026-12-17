@@ -16,6 +16,7 @@ class FakeRepl {
 		return "";
 	}
 	async remove(path: string) { this.calls.push(`rm ${path}`); }
+	async clearFiles() { this.calls.push("clear"); return 0; }
 	async mkdirs(paths: string[]) { this.calls.push(`mkdir ${paths.join(",")}`); }
 	async writeFile(path: string, data: Uint8Array) { this.calls.push(`write ${path} ${data.length}`); }
 	async close(restart: boolean) { this.calls.push(`close ${restart}`); }
@@ -79,6 +80,19 @@ describe("installWorkflow — the runtime as .mpy", () => {
 		expect(flashed).toEqual([null]);
 		expect(before.calls).toEqual(["close false"]);
 		expect(opened).toEqual(["COM3", "COM9 15000"]);
+		// The new MicroPython's filesystem empty first — a UF2 copy leaves the old one's.
+		expect(after.calls[0]).toBe("clear");
+		expect(after.calls.at(-1)).toBe("close true");
+	});
+
+	test("fresh: written from scratch even over the right MicroPython — never asked what it runs", async () => {
+		const after = new FakeRepl({ mpy: 6 });
+		const { host, opened, flashed } = hostFor([after]);
+		await installWorkflow(mpyBuild(), { port: "COM3", bootloader: "its drive", fresh: true }, host, ctx().ctx);
+
+		expect(opened).toEqual(["COM9 15000"]);
+		expect(flashed).toEqual([null]);
+		expect(after.calls.slice(0, 3)).toEqual(["clear", "rm /hio", "rm /henglosio"]);
 		expect(after.calls.at(-1)).toBe("close true");
 	});
 
@@ -132,10 +146,20 @@ describe("installWorkflow — the runtime frozen in the firmware", () => {
 		expect(flashed).toEqual([{ buildId: "b2", erase: false }]);
 	});
 
-	test("another MicroPython: erased and flashed", async () => {
-		const { host, flashed } = hostFor([new FakeRepl({ release: "1.22.0", buildId: "" }), new FakeRepl({})]);
+	test("another MicroPython: erased and flashed, its filesystem checked empty", async () => {
+		const after = new FakeRepl({});
+		const { host, flashed } = hostFor([new FakeRepl({ release: "1.22.0", buildId: "" }), after]);
 		await installWorkflow(frozenBuild(), { port: "COM3", bootloader: "x" }, host, ctx().ctx);
 		expect(flashed).toEqual([{ buildId: "b2", erase: true }]);
+		expect(after.calls[0]).toBe("clear");
+	});
+
+	test("fresh: the same build on the board is written again, erased", async () => {
+		const after = new FakeRepl({});
+		const { host, flashed } = hostFor([after]);
+		await installWorkflow(frozenBuild(), { port: "COM3", bootloader: "x", fresh: true }, host, ctx().ctx);
+		expect(flashed).toEqual([{ buildId: "b2", erase: true }]);
+		expect(after.calls[0]).toBe("clear");
 	});
 
 });

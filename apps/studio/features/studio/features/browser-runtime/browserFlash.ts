@@ -60,7 +60,9 @@ export async function flashInBrowser(options: BrowserFlashOptions, ctx: BrowserT
 
 	await installWorkflow(
 		options.build.build,
-		{ port: port ? ports.id(port) : null, bootloader: board.flash.tool === "uf2" ? "its UF2 drive" : "its bootloader" },
+		// Every Flash from the browser starts the board over: erased, MicroPython
+		// written, nothing left on its filesystem.
+		{ port: port ? ports.id(port) : null, bootloader: board.flash.tool === "uf2" ? "its UF2 drive" : "its bootloader", fresh: true },
 		host,
 		{ info: ctx.info, progress: ctx.progress },
 	);
@@ -80,8 +82,8 @@ async function writeFirmware(
 	}
 }
 
-// Espressif's ROM bootloader, over the board's port: one connection, the flash
-// erased and written in it, then a hard reset into the new firmware.
+// Espressif's ROM bootloader, over the board's port: one connection, the whole
+// flash erased and written in it, then a hard reset into the new firmware.
 async function esptool(
 	flash: Extract<IBoardBrowserFlash, { tool: "esptool" }>,
 	firmware: Uint8Array,
@@ -111,13 +113,22 @@ async function esptool(
 			throw new Error(`The board is an ${found}, not the ${flash.chip} this board package is for.`);
 		}
 		ctx.signal.throwIfAborted();
+		// The whole flash erased first. esptool-js's own eraseAll is skipped,
+		// silently, when its stub didn't load — so it's done here, and said: the
+		// ROM can't erase it all, and installWorkflow clears the files after.
+		if (loader.IS_STUB) {
+			ctx.info("Erasing the flash...");
+			await loader.eraseFlash();
+		} else {
+			ctx.info("esptool's stub didn't start: the flash can't be erased as a whole — the board's files are cleared once MicroPython runs.");
+		}
+		ctx.signal.throwIfAborted();
 		await loader.writeFlash({
 			fileArray: [{ data: firmware, address: parseInt(flash.offset, 16) }],
 			flashMode: "keep",
 			flashFreq: "keep",
 			flashSize: "keep",
-			// A stock MicroPython: its filesystem starts empty, not with another's leftovers.
-			eraseAll: true,
+			eraseAll: false,
 			compress: true,
 			reportProgress: (_file, written, total) => ctx.progress("flash", Math.round((written / total) * 100)),
 		});

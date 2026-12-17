@@ -181,6 +181,28 @@ export class ReplSession {
 		].join("\n"), 30000);
 	}
 
+	/**
+	 * Deletes everything on the board's filesystem — every file and folder in
+	 * its working directory ("/", or "/flash" on a pyboard): what a full erase
+	 * leaves, for a board whose firmware write doesn't touch its filesystem
+	 * (a UF2 copy). Resolves to how many entries were removed.
+	 */
+	async clearFiles(): Promise<number> {
+		const out = await this.exec([
+			"import os",
+			"def _rm(p):",
+			"    if os.stat(p)[0] & 0x4000:",
+			"        for n in os.listdir(p): _rm(p + '/' + n)",
+			"        os.rmdir(p)",
+			"    else: os.remove(p)",
+			"_d = os.getcwd().rstrip('/')",
+			"_n = os.listdir(_d or '/')",
+			"for n in _n: _rm(_d + '/' + n)",
+			"print(len(_n))",
+		].join("\n"), 60000);
+		return Number.parseInt(out.trim().split("\n").at(-1) ?? "0", 10) || 0;
+	}
+
 	/** Creates every folder in `paths` (parents first). Existing ones are fine. */
 	async mkdirs(paths: string[]): Promise<void> {
 		if (paths.length === 0) return;
