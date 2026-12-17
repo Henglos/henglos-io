@@ -1,4 +1,4 @@
-import type { RegisterUserIn, LoginUserOut, SetupStatusOut, AuthProvidersOut } from "@henglosio/shared";
+import type { RegisterUserIn, LoginUserOut, AuthProvidersOut } from "@henglosio/shared";
 import { setCookie, removeCookie } from "@shared/lib/cookies";
 import { http } from "@shared/lib/http";
 
@@ -37,7 +37,3 @@ export const logoutUser = (): void => {
 	removeCookie("refreshToken");
 };
 
-export const getSetupStatus = async (): Promise<SetupStatusOut> => {
-	const { data } = await http.get<SetupStatusOut>("/auth/setup-status");
-	return data;
-};

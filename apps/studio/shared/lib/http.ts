@@ -38,12 +38,7 @@ async function handleAuthFailure(): Promise<void> {
 	if (typeof window === "undefined") return;
 	if (window.location.pathname.startsWith(AUTH_PATH)) return;
 
-	try {
-		const { data } = await axios.get(`${BASE_URL}/auth/setup-status`);
-		window.location.href = data.hasUser ? AUTH_PATH : `${AUTH_PATH}?mode=signup`;
-	} catch {
-		window.location.href = AUTH_PATH;
-	}
+	window.location.href = AUTH_PATH;
 }
 
 http.interceptors.response.use(
