@@ -1,6 +1,7 @@
 import { io, type Socket } from "socket.io-client";
 import type { TaskEvent } from "@henglosio/shared";
 import { getCookie } from "./cookies";
+import { API_ORIGIN } from "./apiOrigin";
 
 const APP_NAMESPACE = "/app";
 
@@ -11,7 +12,7 @@ export function getAppSocket(): Socket {
 
 	const token = getCookie("accessToken");
 
-	socket = io(APP_NAMESPACE, {
+	socket = io(`${API_ORIGIN}${APP_NAMESPACE}`, {
 		path:                "/io/ws",
 		extraHeaders:        { authorization: token! },
 		autoConnect:         true,

@@ -1,0 +1,25 @@
+# The front door when TLS ends before it — a platform's load balancer serving
+# the domain: the docker-compose Caddyfile's routing, on plain HTTP at $PORT.
+# /io/* to the hosting, the rest to the studio, at the hosts given in
+# HIO_HOSTING_HOST and HIO_STUDIO_HOST (their names on the private network).
+
+{
+	# The load balancer is the only way in, so whatever X-Forwarded-For it
+	# sends is kept — the client's address reaches the hosting's rate limit
+	# (HIO_TRUST_PROXY=2: this proxy, then the load balancer).
+	servers {
+		trusted_proxies static 0.0.0.0/0 ::/0
+	}
+}
+
+:{$PORT:8080} {
+	encode zstd gzip
+
+	handle /io/* {
+		reverse_proxy {$HIO_HOSTING_HOST}:{$HIO_HOSTING_PORT:3333}
+	}
+
+	handle {
+		reverse_proxy {$HIO_STUDIO_HOST}:{$HIO_STUDIO_PORT:5173}
+	}
+}

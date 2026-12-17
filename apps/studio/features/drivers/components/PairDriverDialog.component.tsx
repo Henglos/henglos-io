@@ -4,6 +4,7 @@ import { Button, Dialog, Input, Text, emitToast } from "@henglosio/ui";
 import { Check, CircleCheck, Copy, KeyRound, Loader2, X } from "lucide-react";
 import clsx from "clsx";
 import { generateDriverPairToken, listDrivers } from "@shared/api";
+import { apiOrigin } from "@shared/lib/apiOrigin";
 
 type PairDriverDialogProps = {
 	onClose: () => void;
@@ -51,7 +52,7 @@ export const PairDriverDialog: React.FC<PairDriverDialogProps> = ({ onClose }) =
 	const driverName = name.trim() || "my-bench";
 	const commands = pairToken
 		? [
-			`hio driver configure ${window.location.origin}`,
+			`hio driver configure ${apiOrigin()}`,
 			`hio driver login ${pairToken} "${driverName}"`,
 			"hio driver start",
 		].join("\n")

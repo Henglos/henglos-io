@@ -2,8 +2,9 @@ import axios from "axios";
 import { emitToast } from "@henglosio/ui";
 import { getCookie, setCookie, removeCookie } from "./cookies";
 import { ApiError, describeRequestError } from "./errors";
+import { API_ORIGIN } from "./apiOrigin";
 
-const BASE_URL = "/io/api/v1";
+const BASE_URL = `${API_ORIGIN}/io/api/v1`;
 const REFRESH_MAX_AGE = 60 * 60 * 24 * 30;
 
 declare module "axios" {

@@ -5,6 +5,7 @@ import * as Y from "yjs";
 import { HocuspocusProvider, WebSocketStatus } from "@hocuspocus/provider";
 import { readWorkflowDoc, reconcileWorkflowDoc, workflowDocRoot, type IWorkflowRuntime } from "@henglosio/workflow";
 import { getCookie } from "@shared/lib/cookies";
+import { apiSocketOrigin } from "@shared/lib/apiOrigin";
 import { getAccount } from "@shared/api/account";
 import { WorkflowAtom, WorkflowSavedCanvasAtom, WorkflowStatusAtom } from "../store/workflow.store";
 import {
@@ -29,7 +30,7 @@ const UNDO_CAPTURE_MS = 400;
 const PEER_COLORS = ["var(--cat-sensor)", "var(--cat-actuator)", "var(--cat-logic)", "var(--cat-comm)", "var(--info)", "var(--warning)"];
 const colorFor = (seed: number) => PEER_COLORS[Math.abs(seed) % PEER_COLORS.length]!;
 
-const collabUrl = () => `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/io/collab`;
+const collabUrl = () => `${apiSocketOrigin()}/io/collab`;
 
 /**
  * Opens the workflow's collaborative Y.Doc on /io/collab and keeps it and
