@@ -20,7 +20,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch --config.ignore-scripts=true
 
 COPY . .
-RUN pnpm install --offline --frozen-lockfile --filter "studio..."
+RUN pnpm install --frozen-lockfile --filter "studio..."
 RUN pnpm --filter "studio..." run build
 
 

@@ -22,7 +22,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch --config.ignore-scripts=true
 
 COPY . .
-RUN pnpm install --offline --frozen-lockfile --filter "hosting..."
+RUN pnpm install --frozen-lockfile --filter "hosting..."
 RUN pnpm --filter "hosting..." run build
 
 # Only what the hosting runs with: its production dependencies, the workspace
