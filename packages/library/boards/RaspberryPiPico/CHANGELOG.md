@@ -1,5 +1,11 @@
 # @henglosio/board-rpi-pico
 
+## 4.0.0
+
+### Major Changes
+
+- Board firmware scripts are Python run by hio-firmware (.ts scripts and @henglosio/runner are gone); boards may declare a browser section.
+
 ## 3.0.0
 
 ### Major Changes

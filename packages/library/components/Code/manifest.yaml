@@ -3,7 +3,7 @@ name: Code
 schemaVersion: 1
 
 dependences:
-  platform: ^3.1.0
+  platform: ^4.0.0
 
 schema:
 
