@@ -7,8 +7,7 @@ import { Button, Dialog, Dropdown, emitToast, Input, Select, Switch, Text } from
 import { checkPlatformSettings, type PlatformSetting } from "@henglosio/shared/browser";
 import { Blocks, Check, ChevronDown, Info, RotateCcw, Settings, TriangleAlert, X } from "lucide-react";
 import clsx from "clsx";
-import { rcompare, satisfies, valid } from "semver";
-import { getPlatformSettings, listPackages, updateWorkflow } from "@shared/api";
+import { getPlatformSettings, listPackages, listPackageVersions, updateWorkflow } from "@shared/api";
 import { WorkflowAtom } from "@/features/studio/store/workflow.store";
 import { useWorkflowMutate } from "@/features/studio/hooks/useWorkflowMutate";
 import { useSyncedDraft } from "@/features/studio/lib/useSyncedDraft";
@@ -214,9 +213,10 @@ export const PlatformWindow: React.FC<PlatformWindowProps> = ({ onClose }) => {
 
 };
 
-// What the workflow runs on — its board: any version of any board in the
-// library that builds on the workflow's platform. The components and their
-// actions stay; pins picked for the old board may not be on the new one.
+// What the workflow runs on — its board: any board of the library, at any of
+// its versions (the one recommended builds on the workflow's platform; the
+// hosting refuses one that doesn't). The components and their actions stay;
+// pins picked for the old board may not be on the new one.
 const BoardSection: React.FC = () => {
 
 	const [workflow] = useAtom(WorkflowAtom);
@@ -233,27 +233,19 @@ const BoardSection: React.FC = () => {
 
 	const platform = workflow.platform;
 	const current = workflow.data.board.packageId;
-	const all = (boards ?? []).flatMap(board => board.versions.map(version => ({ id: version.id, name: board.name, version: version.version, platform: version.platform })));
-	// The versions that build on this platform.
-	const builds = (range: string) => !platform || !valid(platform) || satisfies(platform, range, { includePrerelease: true });
-	const options = all.filter(option => builds(option.platform));
-	const currentOption = all.find(option => option.id === current);
-	// The boards, each with its versions that build here — newest first.
-	const groups = (boards ?? [])
-		.map(board => ({
-			name: board.name,
-			versions: board.versions.filter(version => builds(version.platform)).sort((a, b) => valid(a.version) && valid(b.version) ? rcompare(a.version, b.version) : 0),
-		}))
-		.filter(group => group.versions.length > 0);
+	const currentVersion = workflow.data.board.version;
+	const groups = boards ?? [];
 
-	const change = async (packageId: string) => {
-		if (packageId === current || changing) return;
+	// Another board, or another version of this one (its configs kept where they still fit).
+	const change = async (packageId: string, name: string, version: string) => {
+		if ((packageId === current && version === currentVersion) || changing) return;
 		setChanging(true);
 		try {
-			await mutate({ op: "change:board", packageId });
+			await mutate(packageId === current
+				? { op: "change:version", packageId, version }
+				: { op: "change:board", packageId, version });
 			setChanged(true);
-			const picked = options.find(option => option.id === packageId);
-			emitToast("success", `Board ${picked ? `${picked.name} · ${picked.version}` : "changed"} — compile and upload the workflow to run on it.`);
+			emitToast("success", `Board ${name} · ${version} — compile and upload the workflow to run on it.`);
 		} catch {
 			// the http interceptor already surfaces a detailed error toast
 		} finally {
@@ -266,7 +258,7 @@ const BoardSection: React.FC = () => {
 			<div className="flex items-center gap-2">
 				<Blocks size={13} className="shrink-0 text-fg-muted" />
 				<Text variant="high" size="sm" className="truncate">{workflow.data.board.base.name}</Text>
-				{currentOption && <Text variant="low" size="xs" font="mono">{currentOption.version}</Text>}
+				{currentVersion && <Text variant="low" size="xs" font="mono">{currentVersion}</Text>}
 
 				<Dropdown.Root>
 					<Dropdown.Trigger asChild>
@@ -277,23 +269,22 @@ const BoardSection: React.FC = () => {
 					</Dropdown.Trigger>
 					{/* The boards — hovering one opens its versions beside it. */}
 					<Dropdown.Content align="end" className="p-1! min-w-48">
-						{groups.length === 0 && <Dropdown.Item disabled className="text-xs!">No board in your library builds on platform {platform}</Dropdown.Item>}
+						{groups.length === 0 && <Dropdown.Item disabled className="text-xs!">No board in your library</Dropdown.Item>}
 						{groups.map(group => {
-							const isCurrent = group.name === currentOption?.name;
+							const isCurrent = group.id === current;
 							return (
-								<Dropdown.Sub key={group.name}>
+								<Dropdown.Sub key={group.id}>
 									<Dropdown.SubTrigger className={clsx("text-xs! py-1.5! px-2!", isCurrent && "text-accent-fg!")}>
 										<span className={clsx("size-1.5 rounded-full shrink-0", isCurrent ? "bg-accent-fg" : "bg-fg-muted/40")} />
 										<span className="flex-1 truncate">{group.name}</span>
-										<span className="text-[10px] text-fg-muted tabular-nums">{group.versions.length}</span>
 									</Dropdown.SubTrigger>
 									<Dropdown.SubContent className="p-1! min-w-32">
-										{group.versions.map(version => (
-											<Dropdown.Item key={version.id} onSelect={() => change(version.id)} className="text-xs! py-1.5! pl-2! pr-3!">
-												<Check size={12} className={clsx("shrink-0", version.id === current ? "text-accent-fg" : "invisible")} />
-												<span className="font-mono">{version.version}</span>
-											</Dropdown.Item>
-										))}
+										<BoardVersions
+											packageId={group.id}
+											platform={platform}
+											currentVersion={isCurrent ? currentVersion : undefined}
+											onPick={(version) => change(group.id, group.name, version)}
+										/>
 									</Dropdown.SubContent>
 								</Dropdown.Sub>
 							);
@@ -476,4 +467,26 @@ const LimitRow: React.FC<LimitRowProps> = ({ setting, value, problem, onChange }
 
 	);
 
+};
+
+// A board's versions, newest first — read when its submenu opens.
+const BoardVersions: React.FC<{ packageId: string; platform: string; currentVersion: string | undefined; onPick: (version: string) => void }> = ({ packageId, platform, currentVersion, onPick }) => {
+	const { data, isLoading } = useQuery({
+		queryKey: ["package-versions", packageId, platform],
+		queryFn: () => listPackageVersions(packageId, platform),
+		staleTime: 60_000,
+	});
+	if (isLoading) return <Dropdown.Item disabled className="text-xs!">Loading…</Dropdown.Item>;
+	if (!data?.versions.length) return <Dropdown.Item disabled className="text-xs!">No versions</Dropdown.Item>;
+	return (
+		<>
+			{data.versions.map(version => (
+				<Dropdown.Item key={version} onSelect={() => onPick(version)} className="text-xs! py-1.5! pl-2! pr-3!">
+					<Check size={12} className={clsx("shrink-0", version === currentVersion ? "text-accent-fg" : "invisible")} />
+					<span className="font-mono">{version}</span>
+					{version === data.recommended && <span className="ml-2 text-[10px] text-fg-muted">recommended</span>}
+				</Dropdown.Item>
+			))}
+		</>
+	);
 };

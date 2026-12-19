@@ -207,6 +207,7 @@ export class WorkflowController {
 			body.description,
 			body.boardId,
 			body.platform,
+			body.boardVersion,
 		);
 		return { id: workflow.id! };
 	}

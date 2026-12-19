@@ -7,10 +7,11 @@ import { CreateConfiguration } from "../configurations/CreateConfiguration.js";
 export class CreateBoard {
 	private createConfiguration = new CreateConfiguration();
 
-	execute(base: IBoardSchema, packageId: string): IBoardRuntime {
+	execute(base: IBoardSchema, packageId: string, version = ""): IBoardRuntime {
 		return {
 			id: v4(),
 			packageId,
+			version,
 			base,
 			configurations: (base.configurations ?? []).map(c => this.createConfiguration.execute(c)),
 			connection: null,

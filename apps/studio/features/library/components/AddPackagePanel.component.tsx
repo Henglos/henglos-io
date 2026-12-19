@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Dialog, Input, Skeleton, Text, emitToast } from "@henglosio/ui";
 import type { RegistryPackageOut } from "@henglosio/shared";
@@ -9,63 +9,50 @@ import { addPackage, describeRegistryPackage } from "@shared/api";
 
 type AddPackagePanelProps = {
 	onClose: () => void;
-	/** Opens on this package, its versions already looked up — "Other versions" of an installed one. */
-	initialName?: string;
 };
 
-// "name@1.2.0" -> { name, version }; scoped names keep their leading "@".
-const splitSpec = (spec: string): { name: string; version?: string } => {
+// "name@1.2.0" -> "name": the library keeps names; scoped names keep their leading "@".
+const nameOf = (spec: string): string => {
 	const trimmed = spec.trim();
 	const at = trimmed.lastIndexOf("@");
-	return at > 0 ? { name: trimmed.slice(0, at), version: trimmed.slice(at + 1) || undefined } : { name: trimmed };
+	return at > 0 ? trimmed.slice(0, at) : trimmed;
 };
 
 /**
- * Add a package to the library: find it on the registry by name, pick a
- * version — the latest one by default — and install it.
+ * Add a package to the library: find it on the registry by name and add it —
+ * by name: each workflow picks its version.
  */
-export const AddPackagePanel: React.FC<AddPackagePanelProps> = ({ onClose, initialName }) => {
+export const AddPackagePanel: React.FC<AddPackagePanelProps> = ({ onClose }) => {
 
 	const queryClient = useQueryClient();
-	const [spec, setSpec] = useState(initialName ?? "");
+	const [spec, setSpec] = useState("");
 	// What was looked up — the query runs on it, not on every keystroke.
-	const [searched, setSearched] = useState<{ name: string; version?: string } | null>(initialName ? { name: initialName } : null);
-	const [selected, setSelected] = useState<string | null>(null);
+	const [searched, setSearched] = useState<string | null>(null);
 
 	const { data, isFetching, error } = useQuery({
-		queryKey: ["registry-package", searched?.name],
-		queryFn: () => describeRegistryPackage(searched!.name),
-		enabled: !!searched?.name,
+		queryKey: ["registry-package", searched],
+		queryFn: () => describeRegistryPackage(searched!),
+		enabled: !!searched,
 		retry: false,
 		staleTime: 30_000,
 	});
 
-	// Once found: the version typed after "@", or the latest — or the newest one the account doesn't have yet.
-	useEffect(() => {
-		if (!data) return;
-		const typed = searched?.version && data.versions.find(v => v.version === searched.version)?.version;
-		const latest = data.versions.find(v => v.version === data.latest);
-		const firstNew = data.versions.find(v => !v.installed);
-		setSelected(typed ?? (latest && !latest.installed ? latest.version : firstNew?.version ?? latest?.version ?? null));
-	}, [data, searched]);
-
 	const search = () => {
-		const next = splitSpec(spec);
-		if (next.name) setSearched(next);
+		const name = nameOf(spec);
+		if (name) setSearched(name);
 	};
 
-	const { mutate: install, isPending } = useMutation({
-		mutationFn: (version: string) => addPackage(`${data!.name}@${version}`),
-		onSuccess: (_id, version) => {
+	const { mutate: add, isPending } = useMutation({
+		mutationFn: () => addPackage(data!.name),
+		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["packages"] });
 			queryClient.invalidateQueries({ queryKey: ["registry-package", data!.name] });
-			emitToast("success", `${data!.name}@${version} added to your library`);
+			emitToast("success", `${data!.name} added to your library`);
 			onClose();
 		},
 		// errors are surfaced by the http interceptor's toast
 	});
 
-	const choice = data?.versions.find(v => v.version === selected);
 	// The http interceptor turns a failed request into an ApiError carrying the server's error id.
 	const notFound = (error as { id?: string } | null)?.id === "registry_package_not_found";
 
@@ -79,7 +66,7 @@ export const AddPackagePanel: React.FC<AddPackagePanelProps> = ({ onClose, initi
 			<div className="flex items-center justify-between px-4 py-4 border-b border-line shrink-0">
 				<div className="flex flex-col">
 					<Dialog.Title>Add package</Dialog.Title>
-					<Text variant="low" size="xs">A board or component from the registry, at the version you pick.</Text>
+					<Text variant="low" size="xs">A board or component from the registry — each workflow picks its version.</Text>
 				</div>
 				<Dialog.Close asChild>
 					<Button.Root size="md" variant="ghost" onClick={onClose}>
@@ -96,19 +83,19 @@ export const AddPackagePanel: React.FC<AddPackagePanelProps> = ({ onClose, initi
 						<Input.Root className="flex-1">
 							<Input.Icon><Search size={14} /></Input.Icon>
 							<Input.Field
-								autoFocus={!initialName}
+								autoFocus
 								placeholder="e.g. @henglosio/component-display"
 								value={spec}
 								onChange={(e) => setSpec(e.target.value)}
 								onKeyDown={(e) => { if (e.key === "Enter") search(); }}
 							/>
 						</Input.Root>
-						<Button.Root variant="surface" size="md" onClick={search} disabled={!splitSpec(spec).name || isFetching}>
+						<Button.Root variant="surface" size="md" onClick={search} disabled={!nameOf(spec) || isFetching}>
 							<Button.Icon>{isFetching ? <Loader2 size={14} className="animate-spin" /> : <PackageSearch size={14} />}</Button.Icon>
 							<Button.Label>Find</Button.Label>
 						</Button.Root>
 					</div>
-					<Text variant="dim" size="xs">The npm name of a board or component — add @1.2.0 to go straight to a version.</Text>
+					<Text variant="dim" size="xs">The npm name of a board or component.</Text>
 				</div>
 
 				{isFetching && !data && (
@@ -120,11 +107,11 @@ export const AddPackagePanel: React.FC<AddPackagePanelProps> = ({ onClose, initi
 
 				{notFound && searched && (
 					<div className="flex items-center justify-center py-6 rounded-md border border-dashed border-line">
-						<Text variant="dim" size="sm">No package named <span className="font-mono text-fg">{searched.name}</span> on the registry.</Text>
+						<Text variant="dim" size="sm">No package named <span className="font-mono text-fg">{searched}</span> on the registry.</Text>
 					</div>
 				)}
 
-				{data && <VersionList pkg={data} selected={selected} onSelect={setSelected} />}
+				{data && <VersionList pkg={data} />}
 
 			</div>
 
@@ -136,12 +123,12 @@ export const AddPackagePanel: React.FC<AddPackagePanelProps> = ({ onClose, initi
 				</Dialog.Close>
 				<Button.Root
 					variant="primary"
-					disabled={!choice || choice.installed || isPending}
-					onClick={() => choice && install(choice.version)}
+					disabled={!data || data.inLibrary || isPending}
+					onClick={() => add()}
 				>
-					<Button.Icon>{isPending ? <Loader2 size={14} className="animate-spin" /> : choice?.installed ? <Check size={14} /> : <PackagePlus size={14} />}</Button.Icon>
+					<Button.Icon>{isPending ? <Loader2 size={14} className="animate-spin" /> : data?.inLibrary ? <Check size={14} /> : <PackagePlus size={14} />}</Button.Icon>
 					<Button.Label>
-						{isPending ? "Installing…" : !choice ? "Install" : choice.installed ? `v${choice.version} installed` : `Install v${choice.version}`}
+						{isPending ? "Adding…" : data?.inLibrary ? "In your library" : "Add to library"}
 					</Button.Label>
 				</Button.Root>
 			</div>
@@ -151,8 +138,8 @@ export const AddPackagePanel: React.FC<AddPackagePanelProps> = ({ onClose, initi
 
 };
 
-// Every version, newest first — pick one.
-const VersionList: React.FC<{ pkg: RegistryPackageOut; selected: string | null; onSelect: (version: string) => void }> = ({ pkg, selected, onSelect }) => (
+// Every version, newest first — what the workflows can pick from.
+const VersionList: React.FC<{ pkg: RegistryPackageOut }> = ({ pkg }) => (
 	<div className="flex flex-col gap-2">
 
 		<div className="flex flex-col">
@@ -165,38 +152,20 @@ const VersionList: React.FC<{ pkg: RegistryPackageOut; selected: string | null; 
 			<Text variant="low" size="xs" className="tabular-nums">{pkg.versions.length}</Text>
 		</div>
 
-		<div role="radiogroup" aria-label="Version" className="flex flex-col max-h-64 overflow-y-auto rounded-md border border-line-subtle divide-y divide-line-subtle">
+		<div className="flex flex-col max-h-64 overflow-y-auto rounded-md border border-line-subtle divide-y divide-line-subtle">
 			{pkg.versions.map(version => {
-				const active = version.version === selected;
 				const published = version.publishedAt ? DateTime.fromISO(version.publishedAt) : null;
 				return (
-					<button
-						key={version.version}
-						type="button"
-						role="radio"
-						aria-checked={active}
-						onClick={() => onSelect(version.version)}
-						className={clsx(
-							"flex items-center gap-2.5 px-3 h-10 text-left cursor-pointer transition-colors outline-none focus-visible:bg-hover",
-							active ? "bg-selected" : "hover:bg-hover",
-						)}
-					>
-						<span className={clsx(
-							"flex items-center justify-center size-3.5 shrink-0 rounded-full border",
-							active ? "border-accent" : "border-line-strong",
-						)}>
-							{active && <span className="size-1.5 rounded-full bg-accent" />}
-						</span>
+					<div key={version.version} className="flex items-center gap-2.5 px-3 h-10">
 						<Text variant={version.deprecated ? "low" : "high"} size="sm" font="mono" className={clsx(version.deprecated && "line-through")}>v{version.version}</Text>
 						{version.version === pkg.latest && <Badge variant="success">latest</Badge>}
-						{version.installed && <Badge>installed</Badge>}
 						{version.deprecated && <span title={version.deprecated}><Badge variant="warning">deprecated</Badge></span>}
 						{published && (
 							<Text variant="low" size="xs" className="ml-auto shrink-0" title={published.toLocaleString(DateTime.DATETIME_MED)}>
 								{published.toRelative()}
 							</Text>
 						)}
-					</button>
+					</div>
 				);
 			})}
 		</div>

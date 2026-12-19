@@ -4,21 +4,15 @@ import {
 	type IAccountPackageRepository,
 	AccountPackageFilters,
 } from '@/domain/repositories/IAccountPackageRepository.repo';
+import { PackageVersionsService } from '@/application/services/PackageVersions.service';
+import type { AccountPackage } from '@/domain/entities/AccountPackage';
+import type { PackageListItem } from '@henglosio/shared';
 import { Inject, Injectable } from '@nestjs/common';
 
-/** A package of the library, with every version of it the user installed. */
-export type GroupedPackage = {
-	/** Its name in the studio. */
-	name: string;
-	/** Its npm name. */
-	packageName: string;
-	author: string;
-	description: string;
-	type: 'board' | 'component';
-	versions: { accountPackageId: string; version: string; platform: string }[];
-};
-
-/** The user's library: one entry per package, its installed versions grouped under it. */
+/**
+ * The user's library: one entry per package, by name — described by the
+ * newest version the hosting knows of it (PackageVersionsService.newestKnown).
+ */
 @Injectable()
 export class ListPackagesUseCase {
 	constructor(
@@ -26,49 +20,28 @@ export class ListPackagesUseCase {
 		private readonly userRepository: IUserRepository,
 		@Inject('IAccountPackageRepository')
 		private readonly accountPackageRepository: IAccountPackageRepository,
+		private readonly packageVersions: PackageVersionsService,
 	) {}
 
-	async execute(
-		userId: string,
-		filters?: AccountPackageFilters,
-	): Promise<GroupedPackage[]> {
+	async execute(userId: string, filters?: AccountPackageFilters): Promise<PackageListItem[]> {
 		const user = await this.userRepository.findById(userId);
 		if (!user) throw new UserNotFound();
 
-		const packages = await this.accountPackageRepository.findAllByUser(
-			userId,
-			filters,
-		);
+		const library = await this.accountPackageRepository.findAllByUser(userId, filters);
+		return Promise.all(library.map((entry) => this.describe(entry)));
+	}
 
-		const grouped = new Map<string, GroupedPackage>();
-
-		for (const pkg of packages) {
-			const key = pkg.pkg.spec;
-			const existing = grouped.get(key);
-			if (existing) {
-				existing.versions.push({
-					accountPackageId: pkg.id!,
-					version: pkg.pkg.version ?? '',
-					platform: pkg.pkg.platform,
-				});
-			} else {
-				grouped.set(key, {
-					name: pkg.pkg.name ?? '',
-					packageName: pkg.pkg.spec ?? '',
-					author: pkg.pkg.author ?? '',
-					description: pkg.pkg.description ?? '',
-					type: pkg.pkg.type ?? 'board',
-					versions: [
-						{
-							accountPackageId: pkg.id!,
-							version: pkg.pkg.version ?? '',
-							platform: pkg.pkg.platform,
-						},
-					],
-				});
-			}
-		}
-
-		return Array.from(grouped.values());
+	/** A library entry as the studio lists it. */
+	async describe(entry: AccountPackage): Promise<PackageListItem> {
+		const newest = await this.packageVersions.newestKnown(entry);
+		return {
+			id: entry.id!,
+			name: newest?.name ?? entry.name,
+			packageName: entry.name,
+			author: newest?.author ?? '',
+			description: newest?.description ?? '',
+			type: entry.type,
+			latest: newest?.version ?? null,
+		};
 	}
 }

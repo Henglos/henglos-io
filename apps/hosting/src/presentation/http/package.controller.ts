@@ -30,8 +30,12 @@ import {
 	ListPackagesQuerySchema,
 	type ListPackagesQuery,
 	type ListPackagesOut,
-	ListPackageVersionsOut,
-	GetPackageSchemaOut,
+	ListPackageVersionsQuerySchema,
+	type ListPackageVersionsQuery,
+	type ListPackageVersionsOut,
+	GetPackageSchemaQuerySchema,
+	type GetPackageSchemaQuery,
+	type GetPackageSchemaOut,
 	type GetPackageOut,
 	type DeletePackageOut,
 } from '@henglosio/shared';
@@ -49,7 +53,7 @@ export class PackageController {
 		private readonly describeRegistryPackageUseCase: DescribeRegistryPackageUseCase,
 	) {}
 
-	/** POST /packages — installs a package version from its registry (`spec`, `registry?`, `token?`). */
+	/** POST /packages — adds a package to the library, by name (`name`, `registry?`, `token?`). */
 	@Post('packages')
 	async addPackage(
 		@AuthUser() user: MinimalUser,
@@ -57,14 +61,14 @@ export class PackageController {
 	): Promise<AddPackageOut> {
 		const pkg = await this.addPackageUseCase.execute(
 			user.userId,
-			body.spec,
+			body.name,
 			body.registry,
 			body.token,
 		);
 		return { id: pkg.id! };
 	}
 
-	/** GET /packages?q=&type= — the library, each package with its installed versions. */
+	/** GET /packages?q=&type= — the library, one entry per package. */
 	@Get('packages')
 	async listPackages(
 		@AuthUser() user: MinimalUser,
@@ -75,20 +79,7 @@ export class PackageController {
 			q: query.q,
 			type: query.type,
 		});
-		return {
-			packages: packages.map((p) => ({
-				name: p.name,
-				packageName: p.packageName,
-				author: p.author,
-				description: p.description,
-				type: p.type,
-				versions: p.versions.map((v) => ({
-					id: v.accountPackageId,
-					version: v.version,
-					platform: v.platform,
-				})),
-			})),
-		};
+		return { packages };
 	}
 
 	/**
@@ -104,58 +95,47 @@ export class PackageController {
 		return this.describeRegistryPackageUseCase.execute(user.userId, query.name, query.registry, query.token);
 	}
 
-	/** GET /packages/:id/versions — every version its registry has of an installed package. */
+	/**
+	 * GET /packages/:id/versions?platform= — every version its registry has of a
+	 * library package, newest first, and the one to pick for that platform.
+	 */
 	@Get('packages/:id/versions')
 	async listPackageVersions(
 		@AuthUser() user: MinimalUser,
 		@Param('id') id: string,
+		@Query(new ZodValidationPipe(ListPackageVersionsQuerySchema)) query: ListPackageVersionsQuery,
 	): Promise<ListPackageVersionsOut> {
-		const versions = await this.listPackageVersionsUseCase.execute(
-			user.userId,
-			id,
-		);
-		return { versions };
+		return this.listPackageVersionsUseCase.execute(user.userId, id, query.platform);
 	}
 
-	/** GET /packages/:id/schema — an installed package's board or component schema. */
+	/** GET /packages/:id/schema?version= — a version's board or component schema ("latest" by default). */
 	@Get('packages/:id/schema')
 	async getPackageSchema(
 		@AuthUser() user: MinimalUser,
 		@Param('id') id: string,
+		@Query(new ZodValidationPipe(GetPackageSchemaQuerySchema)) query: GetPackageSchemaQuery,
 	): Promise<GetPackageSchemaOut> {
-		const { accountPackage, package: pkg } =
-			await this.getPackageUseCase.execute(user.userId, id);
-		return {
-			id: accountPackage.id!,
-			type: pkg.type,
-			schema: pkg.schema,
-		};
+		const { entry, pkg } = await this.getPackageUseCase.version(user.userId, id, query.version);
+		return { id: entry.id!, type: pkg.type, schema: pkg.schema };
 	}
 
-	/** GET /packages/:id — an installed package: its version and package id. */
+	/** GET /packages/:id — a package of the library. */
 	@Get('packages/:id')
 	async getPackage(
 		@AuthUser() user: MinimalUser,
 		@Param('id') id: string,
 	): Promise<GetPackageOut> {
-		const { accountPackage } = await this.getPackageUseCase.execute(
-			user.userId,
-			id,
-		);
-		return {
-			id: accountPackage.id!,
-			version: accountPackage.pkg.version,
-			packageId: accountPackage.pkg.id!,
-		};
+		const entry = await this.getPackageUseCase.execute(user.userId, id);
+		return this.listPackagesUseCase.describe(entry);
 	}
 
-	/** DELETE /packages/:id — removes it; answers the workflows moved to another version and those left without a board. */
+	/** DELETE /packages/:id — removes it from the library; answers the workflows left without a board. */
 	@Delete('packages/:id')
 	async deletePackage(
 		@AuthUser() user: MinimalUser,
 		@Param('id') id: string,
 	): Promise<DeletePackageOut> {
-		const { moved, detached } = await this.deletePackageUseCase.execute(user.userId, id);
-		return { status: 'ok', moved, detached };
+		const { detached } = await this.deletePackageUseCase.execute(user.userId, id);
+		return { status: 'ok', detached };
 	}
 }

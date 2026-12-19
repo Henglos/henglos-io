@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Dialog, Input, Skeleton, Text } from "@henglosio/ui";
-import { Blocks, Box, Layers, Package, PackagePlus, PackageSearch, Search, X } from "lucide-react";
+import { Blocks, Box, Package, PackagePlus, PackageSearch, Search, X } from "lucide-react";
 import type { PackageListItem } from "@henglosio/shared";
 import clsx from "clsx";
 import { ActivityBar } from "@/shared/components/ActiveBar.component";
@@ -25,7 +25,7 @@ export const LibraryFeature = () => {
 	const [query, setQuery] = useState("");
 	const [type, setType] = useState<TypeFilter>("all");
 	const [addOpen, setAddOpen] = useState(false);
-	const [selectedName, setSelectedName] = useState<string | null>(null);
+	const [selectedId, setSelectedId] = useState<string | null>(null);
 
 	// The whole library once; searched and filtered here, so the counts stay put while typing.
 	const { data, isLoading } = useQuery({
@@ -38,7 +38,6 @@ export const LibraryFeature = () => {
 		all: all.length,
 		board: all.filter(pkg => pkg.type === "board").length,
 		component: all.filter(pkg => pkg.type === "component").length,
-		versions: all.reduce((sum, pkg) => sum + pkg.versions.length, 0),
 	};
 
 	const shown = useMemo(() => {
@@ -48,8 +47,8 @@ export const LibraryFeature = () => {
 			.filter(pkg => !needle || [pkg.name, pkg.packageName, pkg.description, pkg.author].some(field => field?.toLowerCase().includes(needle)));
 	}, [all, type, query]);
 
-	// The detail follows the list: a package removed (its last version) closes it.
-	const selected = all.find(pkg => pkg.name === selectedName) ?? null;
+	// The detail follows the list: a package removed closes it.
+	const selected = all.find(pkg => pkg.id === selectedId) ?? null;
 
 	const openAdd = () => setAddOpen(true);
 
@@ -92,7 +91,6 @@ export const LibraryFeature = () => {
 							<StatFilter label="All packages" icon={<Package size={14} />} value={counts.all} loading={isLoading} active={type === "all"} onClick={() => setType("all")} />
 							<StatFilter label="Boards" icon={<Blocks size={14} />} value={counts.board} loading={isLoading} active={type === "board"} onClick={() => setType("board")} />
 							<StatFilter label="Components" icon={<Box size={14} />} value={counts.component} loading={isLoading} active={type === "component"} onClick={() => setType("component")} />
-							<StatFilter label="Versions" icon={<Layers size={14} />} value={counts.versions} loading={isLoading} />
 						</div>
 
 						{/* Search */}
@@ -125,10 +123,10 @@ export const LibraryFeature = () => {
 									return a.name.localeCompare(b.name)
 								}).map(pkg => (
 									<LibraryPackageCard
-										key={pkg.name}
+										key={pkg.id}
 										pkg={pkg}
-										selected={pkg.name === selectedName}
-										onSelect={(clicked: PackageListItem) => setSelectedName(current => current === clicked.name ? null : clicked.name)}
+										selected={pkg.id === selectedId}
+										onSelect={(clicked: PackageListItem) => setSelectedId(current => current === clicked.id ? null : clicked.id)}
 									/>
 								))}
 
@@ -144,7 +142,7 @@ export const LibraryFeature = () => {
 
 							{selected && (
 								<div className="lg:sticky lg:top-6">
-									<LibraryPackageDetail key={selected.name} pkg={selected} onClose={() => setSelectedName(null)} />
+									<LibraryPackageDetail key={selected.id} pkg={selected} onClose={() => setSelectedId(null)} />
 								</div>
 							)}
 

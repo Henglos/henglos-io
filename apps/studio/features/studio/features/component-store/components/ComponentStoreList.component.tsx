@@ -32,38 +32,44 @@ export const ComponentStoreList: React.FC<ComponentStoreListProps> = ({ onAction
 		queryFn: () => listPackages({ q: query, type: "component" }),
 	});
 
-	const findExistingComponent = (versionId: string) =>
-		workflow?.data.components.find(c => c.packageId === versionId);
+	// A library package's component in the workflow, if it has one.
+	const findExistingComponent = (packageId: string) =>
+		workflow?.data.components.find(c => c.packageId === packageId);
 
-	const ensureComponentInstalled = async (versionId: string): Promise<IComponentRuntime | undefined> => {
+	const ensureComponentInstalled = async (packageId: string, version: string): Promise<IComponentRuntime | undefined> => {
 
-		const existing = findExistingComponent(versionId);
+		const existing = findExistingComponent(packageId);
 		if (existing) return existing;
 
 		const previousIds = new Set((workflow?.data.components ?? []).map(c => c.id));
 
-		const afterInstall = await mutate({ op: "add:component", packageId: versionId });
+		const afterInstall = await mutate({ op: "add:component", packageId, version });
 		if (!afterInstall) return undefined;
 
 		return afterInstall.data.components.find(c => !previousIds.has(c.id));
 
 	};
 
-	const onAddComponent = async (versionId: string) => {
+	const onAddComponent = async (packageId: string, version: string) => {
 
-		const component = await ensureComponentInstalled(versionId);
+		const component = await ensureComponentInstalled(packageId, version);
 		if (component) onComponentAdded?.(component);
 
 	};
 
-	const isInstalled = (pkg: PackageListItem) => !!pkg.versions.find(v => findExistingComponent(v.id));
+	// Every component of the package moves to that version.
+	const onChangeVersion = async (packageId: string, version: string) => {
+		await mutate({ op: "change:version", packageId, version });
+	};
+
+	const isInstalled = (pkg: PackageListItem) => !!findExistingComponent(pkg.id);
 
 	const addedCount = packages?.filter(isInstalled).length ?? 0;
 	const visiblePackages = (packages ?? []).filter(pkg => filter === "all" || isInstalled(pkg));
 
-	const onRemoveComponent = async (versionId: string) => {
+	const onRemoveComponent = async (packageId: string) => {
 
-		const existing = findExistingComponent(versionId);
+		const existing = findExistingComponent(packageId);
 		if (!existing) return;
 
 		await mutate({ op: "remove:component", componentId: existing.id });
@@ -78,10 +84,12 @@ export const ComponentStoreList: React.FC<ComponentStoreListProps> = ({ onAction
 
 				<PackageDetail
 					pkg={selectedPackage}
-					installed={!!selectedPackage.versions.find(v => findExistingComponent(v.id))}
+					installedVersion={findExistingComponent(selectedPackage.id)?.version}
+					platform={workflow?.platform}
 					onBack={() => setSelectedPackage(null)}
-					onAddComponentCb={onAddComponent}
-					onRemoveComponentCb={onRemoveComponent}
+					onAddComponentCb={(version) => onAddComponent(selectedPackage.id, version)}
+					onRemoveComponentCb={() => onRemoveComponent(selectedPackage.id)}
+					onChangeVersionCb={(version) => onChangeVersion(selectedPackage.id, version)}
 				/>
 
 			) : (
@@ -131,9 +139,9 @@ export const ComponentStoreList: React.FC<ComponentStoreListProps> = ({ onAction
 							<div className="flex flex-col gap-0.5">
 								{visiblePackages.map(pkg => (
 									<PackageCard
-										key={pkg.name}
+										key={pkg.id}
 										pkg={pkg}
-										installed={isInstalled(pkg)}
+										installedVersion={findExistingComponent(pkg.id)?.version}
 										onSelect={setSelectedPackage}
 									/>
 								))}

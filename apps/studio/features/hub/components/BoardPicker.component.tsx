@@ -7,9 +7,9 @@ import { BoardCard } from "./BoardCard.component";
 import type { BasePackage } from "@shared/types/package.types";
 
 type BoardPickerProps = {
-	/** Only versions that build against it are offered. */
+	/** What the version offered first builds against. */
 	platform: string | undefined;
-	/** The account package id picked (a board version). */
+	/** The board picked (its library entry id). */
 	selectedId: string | undefined;
 	/** Shown in the header badge. */
 	selectedLabel?: string;
@@ -57,14 +57,14 @@ export const BoardPicker: React.FC<BoardPickerProps> = ({ platform, selectedId, 
 			<Table.Root className="overflow-y-auto">
 				{
 					packages?.map((pkg) => (
-						<Table.Row key={pkg.name}>
+						<Table.Row key={pkg.id}>
 							<BoardCard
+								packageId={pkg.id}
 								name={pkg.name}
 								description={pkg.description}
 								author={pkg.author}
-								versions={pkg.versions}
 								targetPlatform={platform}
-								selectedId={pkg.versions.some(v => v.id === selectedId) ? selectedId : undefined}
+								selected={pkg.id === selectedId}
 								onSelect={onSelect}
 							/>
 						</Table.Row>

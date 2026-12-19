@@ -32,7 +32,9 @@ export const FullWorkflowSchema = WorkflowSchema.extend({
 export const CreateWorkflowInSchema = zod.object({
 	name: zod.string(),
 	description: zod.string(),
+	// The board's library entry, and its version (the newest that works with the platform when not given).
 	boardId: zod.string(),
+	boardVersion: zod.string().optional(),
 	platform: zod.string().optional(),
 });
 
@@ -43,10 +45,25 @@ export const UpdateWorkflowMetadataOperationSchema = OperationSchema.extend({
 	description: zod.string().trim().min(1).max(1000).optional(),
 });
 
-/** Moves the workflow onto another board (one of the user's, by its install id). */
+/**
+ * Moves the workflow onto another board (one of the library's, by its entry id) —
+ * at `version`, or the newest that works with the workflow's platform.
+ */
 export const ChangeBoardOperationSchema = OperationSchema.extend({
 	op: zod.literal("change:board"),
 	packageId: zod.string(),
+	version: zod.string().optional(),
+});
+
+/**
+ * Moves one of the workflow's packages — its board, or every component of a
+ * package — to another version: their schema follows it, aliases, nodes and
+ * values stay (a node whose action the version no longer has goes).
+ */
+export const ChangePackageVersionOperationSchema = OperationSchema.extend({
+	op: zod.literal("change:version"),
+	packageId: zod.string(),
+	version: zod.string().min(1),
 });
 
 // The workflow's @henglosio/hio-system version (Workflow.platform — not part of
@@ -187,10 +204,15 @@ export const BindActionConfigurationVariableOperationSchema = OperationSchema.ex
 	variableId: zod.string(),
 });
 
-/** Adds a component to the workflow (one of the user's, by its install id). */
+/**
+ * Adds a component to the workflow (one of the library's, by its entry id). Its
+ * version: the one the workflow already uses for that package, else `version`,
+ * else the newest that works with the workflow's platform.
+ */
 export const AddComponentOperationSchema = OperationSchema.extend({
 	op: zod.literal("add:component"),
 	packageId: zod.string(),
+	version: zod.string().optional(),
 });
 
 /** Adds a wire. */
@@ -215,6 +237,7 @@ export const WorkflowPatchSchema = zod.discriminatedUnion("op", [
 
 	UpdateWorkflowMetadataOperationSchema,
 	ChangeBoardOperationSchema,
+	ChangePackageVersionOperationSchema,
 	ChangePlatformOperationSchema,
 	SetPlatformSettingOperationSchema,
 	SetBoardOptionOperationSchema,

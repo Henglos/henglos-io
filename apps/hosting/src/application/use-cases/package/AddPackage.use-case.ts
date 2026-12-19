@@ -1,23 +1,20 @@
 import { UserNotFound } from '@/application/errors/User.error';
-import { PlatformService } from '@/application/services/Platform.service';
 import { type IUserRepository } from '@/domain/repositories/IUserRepository.repo';
-import { type IPackageRepository } from '@/domain/repositories/IPackageRepository.repo';
 import { type IAccountPackageRepository } from '@/domain/repositories/IAccountPackageRepository.repo';
-import { PackageRegistryService } from '@/application/services/PackageRegistry.service';
+import { PackageVersionsService } from '@/application/services/PackageVersions.service';
 import { Inject, Injectable } from '@nestjs/common';
-import {
-	PackageAlreadyExists,
-	IncompatiblePlatformVersion,
-} from '@/application/errors/services/Package.error';
-import semver from 'semver';
+import { PackageAlreadyExists } from '@/application/errors/services/Package.error';
 import { AccountPackage } from '@/domain/entities/AccountPackage';
 import type { Package } from '@/domain/entities/Package';
 import { TelemetryService, packageName } from "@/application/services/Telemetry.service";
 
+/** A spec's package name: `@scope/name@1.2.0` → `@scope/name`. */
+export const packageNameOf = (spec: string) => spec.trim().replace(/(?!^)@.*$/, "");
+
 /**
- * Installs a package version into the user's library: reads it from its
- * registry, stores the version (once — every user shares it) and adds it to
- * the account.
+ * Adds a package to the user's library — by name: each workflow picks its
+ * version (which platforms a version builds against is checked there). Its
+ * newest version is read to know it's there and what it is: a board or a component.
  */
 @Injectable()
 export class AddPackageUseCase {
@@ -26,86 +23,52 @@ export class AddPackageUseCase {
 		@Inject('IUserRepository')
 		private readonly userRepository: IUserRepository,
 
-		@Inject('IPackageRepository')
-		private readonly packageRepository: IPackageRepository,
-
 		@Inject('IAccountPackageRepository')
 		private readonly accountPackageRepository: IAccountPackageRepository,
 
-		private readonly registryService: PackageRegistryService,
-		private readonly platformService: PlatformService,
+		private readonly packageVersions: PackageVersionsService,
 		private readonly telemetry: TelemetryService,
 	) {}
 
 	/**
-	 * @param spec An npm spec — `name@version`, or a name for the latest.
-	 * @param registry Its registry (HIO_REGISTRY_URL by default).
-	 * @param token To read it, for a private package — kept with the install.
-	 * @throws UserNotFound; the registry's errors (see PackageRegistryService.fetchPackage);
-	 *   IncompatiblePlatformVersion; PackageAlreadyExists when the user has that version.
+	 * @param name Its npm name — a version after it (`name@1.2.0`) is ignored.
+	 * @param registry Its registry — kept with it; HIO_REGISTRY_URL (read each time) when not given.
+	 * @param token To read it, for a private package — kept with it.
+	 * @throws UserNotFound; PackageAlreadyExists when the library has it; the
+	 *   registry's errors (see PackageRegistryService.fetchPackage).
 	 */
-	async execute(
-		userId: string,
-		spec: string,
-		registry?: string,
-		token?: string,
-	) {
+	async execute(userId: string, name: string, registry?: string, token?: string): Promise<AccountPackage> {
+
 		const user = await this.userRepository.findById(userId);
 		if (!user) throw new UserNotFound();
 
-		const pkg = await this.resolve(spec, registry, token);
+		const bare = packageNameOf(name);
+		if (await this.accountPackageRepository.findByUserName(userId, bare)) throw new PackageAlreadyExists();
 
-		let savedPackage = await this.packageRepository.findByNameVersion(
-			pkg.spec,
-			pkg.version,
-		);
-		if (!savedPackage) {
-			savedPackage = await this.packageRepository.save(pkg);
-		}
+		const pkg = await this.resolve(bare, registry, token);
+		if (pkg.spec !== bare && await this.accountPackageRepository.findByUserName(userId, pkg.spec)) throw new PackageAlreadyExists();
 
-		const existing = await this.accountPackageRepository.findByUserPackage(
+		const saved = await this.accountPackageRepository.save(AccountPackage.create({
 			userId,
-			savedPackage.id!,
-		);
-		if (existing) throw new PackageAlreadyExists();
+			name: pkg.spec,
+			registry: registry ?? '',
+			type: pkg.type,
+			token,
+		}));
 
-		const accountPkg = AccountPackage.create({ userId, pkg: savedPackage, token });
-		const savedAccountPkg =
-			await this.accountPackageRepository.save(accountPkg);
+		this.recordAdded(pkg);
+		return saved;
 
-		this.recordAdded(savedPackage);
-
-		return savedAccountPkg;
 	}
 
 	/**
-	 * A package version as installing it would store it — read from its
-	 * registry and checked against the platforms — without touching the
-	 * database (SyncDefaultPackages stores a batch of them at once).
+	 * A package's newest version, read from its registry (and cached) — without
+	 * touching the library (SyncDefaultPackages adds a batch of them at once).
 	 *
-	 * @throws the registry's errors; IncompatiblePlatformVersion.
+	 * @throws the registry's errors.
 	 */
-	async resolve(spec: string, registry?: string, token?: string): Promise<Package> {
-
-		const pkg = await this.registryService.fetchPackage(
-			spec,
-			this.registryService.resolveRegistryUrl(registry),
-			token,
-		);
-
-		if (pkg.schema && 'platform' in (pkg.schema as any)) {
-			const platform = (pkg.schema as any).platform as string | undefined;
-			if (platform) {
-				if (!semver.validRange(platform))
-					throw new IncompatiblePlatformVersion;
-				const compatible =
-					await this.platformService.hasVersion(platform);
-				if (!compatible) throw new IncompatiblePlatformVersion;
-			}
-		}
-
-		return pkg;
-
+	resolve(name: string, registry?: string, token?: string): Promise<Package> {
+		return this.packageVersions.latest({ name: packageNameOf(name), registry: registry ?? '', token: token ?? null });
 	}
 
 	/** Telemetry: a package went into a library. */

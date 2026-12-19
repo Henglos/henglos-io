@@ -15,9 +15,9 @@ import { withTriggerNodes } from "../domain/value-objects/TriggerNodes.js";
 //   version      number                       — WORKFLOW_DOC_VERSION
 //   name         string
 //   description  string
-//   board        Y.Map  { id, packageId, base, connection, configurations: Keyed, actions: Keyed<Action> }
+//   board        Y.Map  { id, packageId, version, base, connection, configurations: Keyed, actions: Keyed<Action> }
 //   start        Y.Map  Action
-//   components   Keyed<{ id, packageId, alias, base, actions: Keyed<Action> }>
+//   components   Keyed<{ id, packageId, version, alias, base, actions: Keyed<Action> }>
 //   connections  Keyed<{ value: IConnectionRuntime }>
 //   variables    Keyed<{ value: IVariableRuntime }>   — absent until the workflow has one
 //   platformSettings  Y.Map<number> by SystemConfig key — absent until one is overridden
@@ -77,6 +77,7 @@ const readAction = (m: Y.Map<unknown>): IActionRuntime => {
 const readBoard = (m: Y.Map<unknown>): IBoardRuntime => ({
 	id: m.get("id") as string,
 	packageId: m.get("packageId") as string,
+	version: (m.get("version") as string | undefined) ?? "",
 	base: m.get("base") as IBoardRuntime["base"],
 	configurations: readValues<IConfigurationRuntime>(m.get("configurations") as Keyed),
 	connection: (m.get("connection") ?? null) as IBoardRuntime["connection"],
@@ -86,6 +87,7 @@ const readBoard = (m: Y.Map<unknown>): IBoardRuntime => ({
 const readComponent = (m: Y.Map<unknown>): IComponentRuntime => ({
 	id: m.get("id") as string,
 	packageId: m.get("packageId") as string,
+	version: (m.get("version") as string | undefined) ?? "",
 	alias: m.get("alias") as string,
 	base: m.get("base") as IComponentRuntime["base"],
 	actions: sortedEntries(m.get("actions") as Keyed).map(readAction),
@@ -196,6 +198,7 @@ const writeAction = (m: Y.Map<unknown>, action: IActionRuntime) => {
 const writeBoard = (m: Y.Map<unknown>, board: IBoardRuntime) => {
 	put(m, "id", board.id);
 	put(m, "packageId", board.packageId);
+	put(m, "version", board.version);
 	put(m, "base", board.base);
 	put(m, "connection", board.connection);
 	reconcileKeyed(childMap(m, "configurations") as Keyed, board.configurations, writeValue);
@@ -204,6 +207,7 @@ const writeBoard = (m: Y.Map<unknown>, board: IBoardRuntime) => {
 
 const writeComponent = (m: Y.Map<unknown>, component: IComponentRuntime) => {
 	put(m, "packageId", component.packageId);
+	put(m, "version", component.version);
 	put(m, "alias", component.alias);
 	put(m, "base", component.base);
 	reconcileKeyed(childMap(m, "actions") as Keyed, component.actions, writeAction);

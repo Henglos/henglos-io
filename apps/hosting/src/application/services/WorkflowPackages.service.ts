@@ -1,49 +1,47 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { PLATFORM_PACKAGE, type SyncPackage } from "@henglosio/shared";
+import { isCoreComponent } from "@henglosio/workflow";
 
 import type { Workflow } from "@/domain/entities/Workflow";
-import type { AccountPackage } from "@/domain/entities/AccountPackage";
 import { type IAccountPackageRepository } from "@/domain/repositories/IAccountPackageRepository.repo";
-import { type IPackageLinkRepository } from "@/domain/repositories/IPackageLinkRepository.repo";
 
 /**
  * The packages a workflow needs on a driver — its board, the platform at its
  * version, and its components — as a driver syncs them (`workflow:sync`, and a
- * compile's payload).
+ * compile's payload): each library entry's name, at the version the workflow
+ * picked.
  */
 @Injectable()
 export class WorkflowPackagesService {
 
 	constructor(
 		@Inject("IAccountPackageRepository") private readonly accountPackageRepository: IAccountPackageRepository,
-		@Inject("IPackageLinkRepository") private readonly packageLinkRepository: IPackageLinkRepository,
 	) {}
 
 	async packagesOf(workflow: Workflow): Promise<SyncPackage[]> {
 
-		const componentIds = [...new Set(workflow.data.components.map(component => component.packageId))];
-		const [board, ...components] = await Promise.all([
-			this.resolve(workflow.data.board.packageId),
-			...componentIds.map(id => this.resolve(id)),
+		const { board, components } = workflow.data;
+
+		// One per package: every component of a package is on the same version.
+		const versions = new Map<string, string>();
+		for (const component of components) {
+			if (!isCoreComponent(component)) versions.set(component.packageId, component.version);
+		}
+
+		const [boardEntry, ...componentEntries] = await Promise.all([
+			this.accountPackageRepository.findById(board.packageId),
+			...[...versions.keys()].map((id) => this.accountPackageRepository.findById(id)),
 		]);
 
 		return [
-			...(board ? [{ name: board.pkg.spec, version: board.pkg.version, role: "board" as const }] : []),
+			...(boardEntry && board.version ? [{ name: boardEntry.name, version: board.version, role: "board" as const }] : []),
 			{ name: PLATFORM_PACKAGE, version: workflow.platform, role: "platform" as const },
-			...components
-				.filter((component): component is AccountPackage => !!component)
-				.map(component => ({ name: component.pkg.spec, version: component.pkg.version, role: "component" as const })),
+			...componentEntries.flatMap((entry) => {
+				const version = entry && versions.get(entry.id!);
+				return entry && version ? [{ name: entry.name, version, role: "component" as const }] : [];
+			}),
 		];
 
-	}
-
-	// A workflow's package id is an account package's — or, in a workflow made
-	// before that was fixed, a package link's.
-	private async resolve(id: string): Promise<AccountPackage | null> {
-		const direct = await this.accountPackageRepository.findById(id);
-		if (direct) return direct;
-		const link = await this.packageLinkRepository.findById(id);
-		return link?.accountPackage ?? null;
 	}
 
 }

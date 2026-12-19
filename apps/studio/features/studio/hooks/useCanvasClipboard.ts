@@ -22,6 +22,8 @@ type ClipboardActionItem = {
 	originalActionId: string;
 	componentId: string;
 	packageId: string;
+	/** The package's version in the source workflow — the paste uses it when the package isn't there yet. */
+	version?: string;
 	componentAlias: string;
 	actionName: string;
 	/** The node's name — the clone's, numbered when it's taken ("If" → "If 2"). Absent in older clipboards. */
@@ -78,6 +80,7 @@ const toClipboardItem = (action: IActionRuntime, component: IComponentRuntime): 
 	originalActionId: action.id,
 	componentId: component.id,
 	packageId: component.packageId,
+	version: component.version || undefined,
 	componentAlias: component.alias,
 	actionName: action.base.displayName,
 	alias: action.alias,
@@ -132,7 +135,7 @@ export function useCanvasClipboard() {
 		const previousIds = new Set(current.components.map(c => c.id));
 
 		try {
-			const afterInstall = await mutate({ op: "add:component", packageId: item.packageId });
+			const afterInstall = await mutate({ op: "add:component", packageId: item.packageId, version: item.version });
 			if (!afterInstall) throw new Error("no response");
 			const installed = afterInstall.data.components.find(c => !previousIds.has(c.id));
 			if (!installed) throw new Error("component not installed");

@@ -20,9 +20,10 @@ import { WORKFLOW_FILE_MAX_BYTES } from "@/domain/entities/WorkflowFile";
 import { Workflow } from "@/domain/entities/Workflow";
 import { PackageLink } from "@/domain/entities/PackageLink";
 import type { AccountPackage } from "@/domain/entities/AccountPackage";
+import type { Package } from "@/domain/entities/Package";
+import { PackageVersionsService } from "@/application/services/PackageVersions.service";
 import { type IUserRepository } from "@/domain/repositories/IUserRepository.repo";
 import { type IWorkflowRepository } from "@/domain/repositories/IWorkflowRepository.repo";
-import { type IPackageRepository } from "@/domain/repositories/IPackageRepository.repo";
 import { type IAccountPackageRepository } from "@/domain/repositories/IAccountPackageRepository.repo";
 import { type IPackageLinkRepository } from "@/domain/repositories/IPackageLinkRepository.repo";
 import { PlatformService } from "@/application/services/Platform.service";
@@ -40,13 +41,15 @@ import { TelemetryService } from "@/application/services/Telemetry.service";
  * registries) unless the account has them already, puts their schemas back
  * into the data, and creates the workflow — renamed if the name is taken.
  */
+/** A package of the archive: its library entry, and the version it's on. */
+type ImportedPackage = { entry: AccountPackage; pkg: Package };
+
 @Injectable()
 export class ImportWorkflowUseCase {
 
 	constructor(
 		@Inject("IUserRepository") private readonly userRepository: IUserRepository,
 		@Inject("IWorkflowRepository") private readonly workflowRepository: IWorkflowRepository,
-		@Inject("IPackageRepository") private readonly packageRepository: IPackageRepository,
 		@Inject("IAccountPackageRepository") private readonly accountPackageRepository: IAccountPackageRepository,
 		@Inject("IPackageLinkRepository") private readonly packageLinkRepository: IPackageLinkRepository,
 		@Inject("IWorkflowFileRepository") private readonly fileRepository: IWorkflowFileRepository,
@@ -55,6 +58,7 @@ export class ImportWorkflowUseCase {
 		private readonly driverConnectionRegistry: DriverConnectionRegistry,
 		private readonly credentials: CredentialService,
 		private readonly telemetry: TelemetryService,
+		private readonly packageVersions: PackageVersionsService,
 	) {}
 
 	/**
@@ -73,14 +77,14 @@ export class ImportWorkflowUseCase {
 		const warnings: string[] = [];
 		const platform = await this.pickPlatform(manifest.platform, warnings);
 
-		// Every package, in the account — installed now if it wasn't.
+		// Every package, in the library — added now if it wasn't — at the archive's version.
 		const installed: string[] = [];
-		const byRef = new Map<string, AccountPackage>();
+		const byRef = new Map<string, ImportedPackage>();
 		for (const pkg of manifest.packages) {
 			byRef.set(pkg.ref, await this.ensurePackage(userId, pkg, platform, installed, warnings));
 		}
 
-		const accountPackageOf = (ref: unknown, type: HioPackageRef["type"]): AccountPackage => {
+		const accountPackageOf = (ref: unknown, type: HioPackageRef["type"]): ImportedPackage => {
 			const accountPackage = typeof ref === "string" ? byRef.get(ref) : undefined;
 			if (!accountPackage || accountPackage.pkg.type !== type) {
 				throw new InvalidWorkflowArchive(`workflow.json refers to a ${type} package (${String(ref)}) the manifest doesn't list`);
@@ -93,13 +97,13 @@ export class ImportWorkflowUseCase {
 		const components = Array.isArray(portable.components) ? portable.components : [];
 		const data = {
 			...portable,
-			board: { ...portable.board, packageId: boardPackage.id!, base: boardPackage.pkg.schema as IBoardSchema },
+			board: { ...portable.board, packageId: boardPackage.entry.id!, version: boardPackage.pkg.version, base: boardPackage.pkg.schema as IBoardSchema },
 			components: components.map(component => {
 				// Built-ins (Variables, Logic): no package, this version's schema.
 				if (component?.packageId === VARIABLES_PACKAGE_ID) return { ...component, base: VariablesComponentSchema };
 				if (component?.packageId === LOGIC_PACKAGE_ID) return { ...component, base: LogicComponentSchema };
 				const accountPackage = accountPackageOf(component?.packageId, "component");
-				return { ...component, packageId: accountPackage.id!, base: accountPackage.pkg.schema as IComponentSchema };
+				return { ...component, packageId: accountPackage.entry.id!, version: accountPackage.pkg.version, base: accountPackage.pkg.schema as IComponentSchema };
 			}),
 		};
 
@@ -120,7 +124,7 @@ export class ImportWorkflowUseCase {
 		}
 		const workflowData = mapWorkflowCredentialValues(named, value => (owned.has(value.credentialId) ? value : null));
 
-		const boardLink = await this.packageLinkRepository.save(PackageLink.fromAccountPackage(boardPackage));
+		const boardLink = await this.packageLinkRepository.save(PackageLink.fromAccountPackage(boardPackage.entry));
 		const workflow = await this.workflowRepository.save(Workflow.create({
 			userId,
 			data: workflowData,
@@ -153,8 +157,8 @@ export class ImportWorkflowUseCase {
 			{ name: boardPackage.pkg.spec, version: boardPackage.pkg.version, role: "board" as const },
 			{ name: PLATFORM_PACKAGE, version: workflow.platform, role: "platform" as const },
 			...[...new Set(workflowData.components.map(c => c.packageId))]
-				.map(id => [...byRef.values()].find(accountPackage => accountPackage.id === id))
-				.filter((accountPackage): accountPackage is AccountPackage => !!accountPackage) // built-ins have none
+				.map(id => [...byRef.values()].find(imported => imported.entry.id === id))
+				.filter((imported): imported is ImportedPackage => !!imported) // built-ins have none
 				.map(accountPackage => ({ name: accountPackage.pkg.spec, version: accountPackage.pkg.version, role: "component" as const })),
 		];
 		for (const driver of this.driverConnectionRegistry.getAllByUser(userId)) {
@@ -231,20 +235,27 @@ export class ImportWorkflowUseCase {
 
 	}
 
-	/** The account's install of `pkg` — added from its registry if it has none. */
-	private async ensurePackage(userId: string, pkg: HioPackageRef, platform: string, installed: string[], warnings: string[]): Promise<AccountPackage> {
+	/** The library's entry of `pkg` — added from its registry if it has none — and the archive's version of it. */
+	private async ensurePackage(userId: string, pkg: HioPackageRef, platform: string, installed: string[], warnings: string[]): Promise<ImportedPackage> {
 
 		const label = `${pkg.spec}@${pkg.version}`;
 
-		const accountPackage = await this.findInAccount(userId, pkg) ?? await this.install(userId, pkg, label, installed, warnings);
+		const entry = await this.accountPackageRepository.findByUserName(userId, pkg.spec) ?? await this.install(userId, pkg, label, installed, warnings);
+		if (entry.type !== pkg.type) throw new ImportPackageFailed(label, `it's a ${entry.type}, not a ${pkg.type}`);
 
-		if (accountPackage.pkg.type !== pkg.type) throw new ImportPackageFailed(label, `it's a ${accountPackage.pkg.type}, not a ${pkg.type}`);
-		const range = accountPackage.pkg.platform;
-		if (range && !semver.satisfies(platform, range, { includePrerelease: true })) {
-			warnings.push(`${label} supports platform ${range}, not ${platform} — update it in the Library, or pick another platform.`);
+		let version: Package;
+		try {
+			version = await this.packageVersions.get(entry, pkg.version);
+		} catch (err) {
+			throw new ImportPackageFailed(label, describe(err));
 		}
 
-		return accountPackage;
+		const range = version.platform;
+		if (range && !semver.satisfies(platform, range, { includePrerelease: true })) {
+			warnings.push(`${label} supports platform ${range}, not ${platform} — pick another version of it in the workflow, or another platform.`);
+		}
+
+		return { entry, pkg: version };
 
 	}
 
@@ -255,7 +266,7 @@ export class ImportWorkflowUseCase {
 		let failure: unknown;
 		for (const registry of registries) {
 			try {
-				const accountPackage = await this.addPackageUseCase.execute(userId, label, registry);
+				const accountPackage = await this.addPackageUseCase.execute(userId, pkg.spec, registry);
 				installed.push(label);
 				if (registry !== pkg.registry) warnings.push(`${label} came from the default registry — ${pkg.registry} didn't have it.`);
 				return accountPackage;
@@ -269,10 +280,9 @@ export class ImportWorkflowUseCase {
 		throw new ImportPackageFailed(label, describe(failure));
 	}
 
-	// The account's install of that exact package version, if it has one.
-	private async findInAccount(userId: string, pkg: HioPackageRef): Promise<AccountPackage | null> {
-		const known = await this.packageRepository.findByNameVersion(pkg.spec, pkg.version);
-		return known ? this.accountPackageRepository.findByUserPackage(userId, known.id!) : null;
+	// The library's entry of that package, if it has one.
+	private findInAccount(userId: string, pkg: HioPackageRef): Promise<AccountPackage | null> {
+		return this.accountPackageRepository.findByUserName(userId, pkg.spec);
 	}
 
 	/** `name`, or `name (2)`, `name (3)`… — the first the account doesn't use. */

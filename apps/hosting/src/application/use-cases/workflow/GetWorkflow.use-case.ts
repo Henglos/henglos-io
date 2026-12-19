@@ -10,8 +10,9 @@ import { OperationNotPermitted } from "@/application/errors/Auth.error";
 import { type IPackageLinkRepository } from "@/domain/repositories/IPackageLinkRepository.repo";
 import { type IUserRepository } from "@/domain/repositories/IUserRepository.repo";
 import { type IWorkflowRepository } from "@/domain/repositories/IWorkflowRepository.repo";
+import { PackageVersionsService } from "@/application/services/PackageVersions.service";
 
-/** One workflow of the user — its board's schema refreshed from the board's package. */
+/** One workflow of the user — its board's schema refreshed from the board's version. */
 @Injectable()
 export class GetWorkflowUseCase {
 
@@ -19,10 +20,11 @@ export class GetWorkflowUseCase {
 		@Inject("IUserRepository") private readonly userRepository: IUserRepository,
 		@Inject("IWorkflowRepository") private readonly workflowRepository: IWorkflowRepository,
 		@Inject("IPackageLinkRepository") private readonly packageLinkRepository: IPackageLinkRepository,
+		private readonly packageVersions: PackageVersionsService,
 	) {}
 
 	/**
-	 * `boardMissing`: its board's version was removed (DeletePackage) and the
+	 * `boardMissing`: its board was removed from the library (DeletePackage) and the
 	 * link it points at has no package left — the workflow keeps the board's
 	 * last schema in `data`, but needs another board picked before it builds.
 	 *
@@ -38,7 +40,10 @@ export class GetWorkflowUseCase {
 		if (workflow.userId !== userId) throw new OperationNotPermitted;
 
 		const boardLink = await this.packageLinkRepository.findById(workflow.boardId);
-		const boardPackage = boardLink?.pkg ?? boardLink?.accountPackage?.pkg ?? null;
+		const entry = boardLink?.accountPackage ?? null;
+		const version = workflow.data.board.version;
+		// Its registry down and the version not cached: the schema `data` keeps.
+		const boardPackage = boardLink?.pkg ?? (entry && version ? await this.packageVersions.get(entry, version).catch(() => null) : null);
 		if (boardLink) {
 			const schema = boardPackage?.schema;
 			if (schema) {
@@ -52,6 +57,6 @@ export class GetWorkflowUseCase {
 			}
 		}
 
-		return { workflow, boardMissing: !boardPackage };
+		return { workflow, boardMissing: !boardLink?.pkg && !entry };
 	}
 }

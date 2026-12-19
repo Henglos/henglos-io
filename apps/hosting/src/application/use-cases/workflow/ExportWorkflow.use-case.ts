@@ -13,7 +13,6 @@ import {
 import { type IUserRepository } from "@/domain/repositories/IUserRepository.repo";
 import { type IWorkflowRepository } from "@/domain/repositories/IWorkflowRepository.repo";
 import { type IAccountPackageRepository } from "@/domain/repositories/IAccountPackageRepository.repo";
-import { type IPackageLinkRepository } from "@/domain/repositories/IPackageLinkRepository.repo";
 import { WorkflowCollabService } from "@/application/services/WorkflowCollab.service";
 import { UserNotFound } from "@/application/errors/User.error";
 import { OperationNotPermitted } from "@/application/errors/Auth.error";
@@ -37,7 +36,6 @@ export class ExportWorkflowUseCase {
 		@Inject("IUserRepository") private readonly userRepository: IUserRepository,
 		@Inject("IWorkflowRepository") private readonly workflowRepository: IWorkflowRepository,
 		@Inject("IAccountPackageRepository") private readonly accountPackageRepository: IAccountPackageRepository,
-		@Inject("IPackageLinkRepository") private readonly packageLinkRepository: IPackageLinkRepository,
 		@Inject("IWorkflowFileRepository") private readonly fileRepository: IWorkflowFileRepository,
 		private readonly collab: WorkflowCollabService,
 		private readonly telemetry: TelemetryService,
@@ -61,29 +59,30 @@ export class ExportWorkflowUseCase {
 		const packages: HioPackageRef[] = [];
 		const refs = new Map<string, string>();
 
-		const refOf = async (packageId: string, type: HioPackageRef["type"]): Promise<string> => {
+		// Each package once: its name, the version the workflow has it on, and its registry.
+		const refOf = async (packageId: string, type: HioPackageRef["type"], version: string): Promise<string> => {
 			const known = refs.get(packageId);
 			if (known) return known;
-			const accountPackage = await this.resolveAccountPackage(packageId);
-			if (!accountPackage) throw new PackageNotFound();
+			const entry = await this.accountPackageRepository.findById(packageId);
+			if (!entry || !version) throw new PackageNotFound();
 			const ref = type === "board" ? "board" : `component-${packages.length}`;
 			packages.push({
 				ref,
 				type,
-				spec: accountPackage.pkg.spec,
-				version: accountPackage.pkg.version,
-				...(accountPackage.pkg.registry && { registry: accountPackage.pkg.registry }),
+				spec: entry.name,
+				version,
+				...(entry.registry && { registry: entry.registry }),
 			});
 			refs.set(packageId, ref);
 			return ref;
 		};
 
-		const boardRef = await refOf(data.board.packageId, "board");
+		const boardRef = await refOf(data.board.packageId, "board", data.board.version);
 		const components: (Omit<(typeof data.components)[number], "base">)[] = [];
 		for (const component of data.components) {
 			const { base: _schema, ...rest } = component;
 			// Built-ins (Variables, Logic): no package — the id stays, the schema comes from the import's own copy.
-			const packageId = isCoreComponent(component) ? component.packageId : await refOf(component.packageId, "component");
+			const packageId = isCoreComponent(component) ? component.packageId : await refOf(component.packageId, "component", component.version);
 			components.push({ ...rest, packageId });
 		}
 		const { base: _boardSchema, ...board } = data.board;
@@ -119,13 +118,6 @@ export class ExportWorkflowUseCase {
 	}
 
 	// Same fallback as UpdateWorkflow: older workflows may hold a PackageLink id.
-	private async resolveAccountPackage(id: string) {
-		const direct = await this.accountPackageRepository.findById(id);
-		if (direct) return direct;
-		const link = await this.packageLinkRepository.findById(id);
-		return link?.accountPackage ?? null;
-	}
-
 }
 
 // A name safe on every OS — the workflow's, without what a file name can't hold.

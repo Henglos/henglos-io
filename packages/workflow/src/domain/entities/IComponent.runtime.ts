@@ -22,6 +22,9 @@ const withCurrentBuiltInSchema = (raw: unknown): unknown => {
 export const ComponentRuntime = zod.preprocess(withCurrentBuiltInSchema, zod.object({
 	id: zod.string(),
 	packageId: zod.string(),
+	// The package's version — the same for every component of one package in a
+	// workflow (one module on the board). Empty for a built-in (Logic, Variables).
+	version: zod.string().default(""),
 	alias: zod.string(),
 	base: ComponentSchema,
 	actions: zod.array(ActionRuntime),

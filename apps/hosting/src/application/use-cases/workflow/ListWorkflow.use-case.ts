@@ -26,10 +26,12 @@ export class ListWorkflowsUseCase {
 		const page = await this.workflowRepository.findPaginatedByUser(userId, query, segment, length);
 
 		// Each workflow's board, by its package's name ("ESP32") — through the
-		// link it points at; null once that version was removed (no board).
+		// link it points at; null once it was removed from the library (no board).
 		const boards = await Promise.all(page.workflows.map(async workflow => {
 			const link = await this.packageLinkRepository.findById(workflow.boardId);
-			return (link?.pkg ?? link?.accountPackage?.pkg)?.name ?? null;
+			if (link?.pkg) return link.pkg.name;
+			if (!link?.accountPackage) return null;
+			return workflow.data.board.base?.name ?? link.accountPackage.name;
 		}));
 
 		return {

@@ -20,6 +20,8 @@ import { PlatformNotFound } from "@/application/errors/services/Platform.error";
 import { PackageLink } from "@/domain/entities/PackageLink";
 import { DriverConnectionRegistry } from "@/application/services/DriverConnectionRegistry.service";
 import { TelemetryService, packageName } from "@/application/services/Telemetry.service";
+import { PackageVersionsService } from "@/application/services/PackageVersions.service";
+import { IncompatiblePlatformVersion } from "@/application/errors/services/Package.error";
 
 /**
  * Creates a workflow on one of the user's boards — and tells their connected
@@ -38,16 +40,19 @@ export class CreateWorkflowUseCase {
 		private readonly platformService: PlatformService,
 		private readonly driverConnectionRegistry: DriverConnectionRegistry,
 		private readonly telemetry: TelemetryService,
+		private readonly packageVersions: PackageVersionsService,
 	) {}
 
 	/**
-	 * @param boardId The board's install (AccountPackage) id.
+	 * @param boardId The board's library entry (AccountPackage) id.
+	 * @param boardVersion Its version — the newest that builds against the platform when not given.
 	 * @param platform The platform version — the newest available when not given.
 	 * @throws UserNotFound; WorkflowNameAlreadyInUse; PackageNotFound;
 	 *   InvalidPackageType when it isn't a board; OperationNotPermitted;
-	 *   PlatformNotFound.
+	 *   PlatformNotFound; IncompatiblePlatformVersion when the board's version
+	 *   doesn't build against the platform (or, none given, none of them does).
 	 */
-	async execute(userId: string, name: string, description: string, boardId: string, platform?: string) {
+	async execute(userId: string, name: string, description: string, boardId: string, platform?: string, boardVersion?: string) {
 
 		const user = await this.userRepository.findById(userId);
 		if (!user) throw new UserNotFound;
@@ -57,7 +62,7 @@ export class CreateWorkflowUseCase {
 
 		const boardAccountPkg = await this.accountPackageRepository.findById(boardId);
 		if (!boardAccountPkg) throw new PackageNotFound;
-		if (boardAccountPkg.pkg.type !== "board") throw new InvalidPackageType;
+		if (boardAccountPkg.type !== "board") throw new InvalidPackageType;
 		if (boardAccountPkg.userId !== userId) throw new OperationNotPermitted;
 
 		// None given: the newest platform available.
@@ -66,10 +71,16 @@ export class CreateWorkflowUseCase {
 		const existsPlatform = await this.platformService.hasVersion(platform);
 		if (!existsPlatform) throw new PlatformNotFound(platform);
 
+		const board = boardVersion
+			? await this.packageVersions.get(boardAccountPkg, boardVersion)
+			: await this.packageVersions.newestFor(boardAccountPkg, platform, "board");
+		if (board.type !== "board") throw new InvalidPackageType;
+		if (!this.packageVersions.worksWith(board, platform)) throw new IncompatiblePlatformVersion;
+
 		const boardLink = PackageLink.fromAccountPackage(boardAccountPkg);
 		const savedBoardLink = await this.packageLinkRepository.save(boardLink);
 
-		const workflowData = this.createWorkflow.execute(name, description, boardAccountPkg.pkg.schema as IBoardSchema, boardAccountPkg.id!);
+		const workflowData = this.createWorkflow.execute(name, description, board.schema as IBoardSchema, boardAccountPkg.id!, board.version);
 		let workflow = Workflow.create({
 			userId,
 			data:     workflowData,
@@ -80,8 +91,8 @@ export class CreateWorkflowUseCase {
 		workflow = await this.workflowRepository.save(workflow);
 		this.telemetry.capture("workflow_created", {
 			platform,
-			board: packageName(boardAccountPkg.pkg.spec),
-			board_version: packageName(boardAccountPkg.pkg.spec) === "third-party" ? null : boardAccountPkg.pkg.version,
+			board: packageName(board.spec),
+			board_version: packageName(board.spec) === "third-party" ? null : board.version,
 		});
 
 		for (const driver of this.driverConnectionRegistry.getAllByUser(userId)) {
@@ -90,9 +101,9 @@ export class CreateWorkflowUseCase {
 				workflowId: workflow.id!, 
 				packages: [
 					{
-						name: boardAccountPkg.pkg.spec,
-						version: boardAccountPkg.pkg.version,
-						role: boardAccountPkg.pkg.type
+						name: board.spec,
+						version: board.version,
+						role: "board"
 					},
 					{
 						name: PLATFORM_PACKAGE,

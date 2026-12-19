@@ -5,6 +5,7 @@ import { DatabaseModule } from "@/infrastructure/database/Database.module";
 
 import { RegisterUserUseCase } from "./auth/RegisterUser.use-case";
 import { SyncDefaultPackagesUseCase } from "./package/SyncDefaultPackages.use-case";
+import { ConvertVersionedLibraryUseCase } from "./package/ConvertVersionedLibrary.use-case";
 import { GetAuthProvidersUseCase } from "./auth/GetAuthProviders.use-case";
 import { LoginUserUseCase } from "./auth/LoginUser.use-case";
 import { RefreshTokenUseCase } from "./auth/RefreshToken.use-case";
@@ -132,6 +133,7 @@ import { DeleteCredentialUseCase } from "./credential/DeleteCredential.use-case"
 		DeleteCredentialUseCase,
 
 		AddPackageUseCase,
+		ConvertVersionedLibraryUseCase,
 		SyncDefaultPackagesUseCase,
 		DeletePackageUseCase,
 		ListPackagesUseCase,

@@ -4,11 +4,10 @@ import { type IUserRepository } from "@/domain/repositories/IUserRepository.repo
 import { type IAccountPackageRepository } from "@/domain/repositories/IAccountPackageRepository.repo";
 import { type IDefaultPackageOfferRepository } from "@/domain/repositories/IDefaultPackageOfferRepository.repo";
 import type { Package } from "@/domain/entities/Package";
-import { AddPackageUseCase } from "@/application/use-cases/package/AddPackage.use-case";
+import { AccountPackage } from "@/domain/entities/AccountPackage";
+import { AddPackageUseCase, packageNameOf } from "@/application/use-cases/package/AddPackage.use-case";
 import { DEFAULT_PACKAGES, type DefaultPackageEntry } from "@/config/default-packages";
 
-// A spec's package name: `@scope/name@1.2.0` → `@scope/name`.
-const packageNameOf = (spec: string) => spec.replace(/(?!^)@.*$/, "");
 
 /**
  * Installs the default packages (config/default-packages.json) a user wasn't
@@ -16,12 +15,12 @@ const packageNameOf = (spec: string) => spec.replace(/(?!^)@.*$/, "");
  * start the ones an update added to the list.
  *
  * In two steps: every pending one is read from its registry (in parallel,
- * nothing written yet), then the ones that came are stored at once — one
- * batch insert per table (IAccountPackageRepository.addAll), and one for the
- * offers. Not a save per package.
+ * nothing written yet — to know it's there, and whether it's a board or a
+ * component), then the ones that came go into the library at once, by name
+ * (IAccountPackageRepository.addAll), and the offers in one more insert.
  *
  * Each is offered once (IDefaultPackageOfferRepository): one the user already
- * has, any version, is only recorded; one they removed isn't installed again.
+ * has is only recorded; one they removed isn't installed again.
  * One that can't be read (its registry is down…) isn't recorded, so the next
  * start tries it again.
  */
@@ -53,18 +52,18 @@ export class SyncDefaultPackagesUseCase implements OnApplicationBootstrap {
 		const pending = DEFAULT_PACKAGES.filter((pkg) => !offered.has(packageNameOf(pkg.spec)));
 		if (pending.length === 0) return;
 
-		const library = new Set((await this.accountPackageRepository.findAllByUser(userId)).map((installed) => installed.pkg.spec));
+		const library = new Set((await this.accountPackageRepository.findAllByUser(userId)).map((entry) => entry.name));
 		const owned = pending.filter((pkg) => library.has(packageNameOf(pkg.spec)));
 		const missing = pending.filter((pkg) => !library.has(packageNameOf(pkg.spec)));
 
 		const resolved = await this.resolveAll(missing);
 
 		if (resolved.length > 0) {
-			const installed = await this.accountPackageRepository.addAll(
+			await this.accountPackageRepository.addAll(
 				userId,
-				resolved.map(({ entry, pkg }) => ({ pkg, token: entry.token ?? null })),
+				resolved.map(({ entry, pkg }) => AccountPackage.create({ userId, name: pkg.spec, registry: entry.registry ?? "", type: pkg.type, token: entry.token })),
 			);
-			for (const { pkg } of installed) this.addPackageUseCase.recordAdded(pkg);
+			for (const { pkg } of resolved) this.addPackageUseCase.recordAdded(pkg);
 			this.logger.log(`Installed the default packages ${resolved.map(({ entry }) => entry.name).join(", ")}`);
 		}
 

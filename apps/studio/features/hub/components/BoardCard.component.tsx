@@ -1,56 +1,56 @@
-import { Badge, Button, Select, Text } from "@henglosio/ui";
+import { Button, Select, Text } from "@henglosio/ui";
+import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { useState } from "react";
-import { satisfies } from "semver";
+import { listPackageVersions } from "@shared/api";
 import type { BasePackage } from "@shared/types/package.types";
 
 type BoardCardProps = {
+	/** The board's library entry. */
+	packageId: string;
 	name: string;
 	description: string;
 	author: string;
-	versions: {
-		id: string;
-		version: string;
-		platform: string;
-	}[];
-	// Undefined while the platform versions are still loading: nothing's compatible yet.
+	// Undefined while the platform versions are still loading: no version is offered first yet.
 	targetPlatform: string | undefined;
 	disabled?: boolean;
-	/** The version picked, when it's one of this board's — its select starts on it. */
-	selectedId?: string;
+	/** This board is the one picked. */
+	selected?: boolean;
 	onSelect: (pkg: BasePackage) => void;
 };
 
+/**
+ * A board of the library, and its versions — the newest that builds against
+ * the platform offered first; any other can be picked (the hosting checks it).
+ */
 export const BoardCard: React.FC<BoardCardProps> = ({
+	packageId,
 	name,
 	description,
 	author,
-	versions,
 	targetPlatform,
 	disabled,
-	selectedId,
+	selected,
 	onSelect,
 }) => {
-	const compatibleVersions = targetPlatform
-		// A prerelease platform (1.6.1-dev.0) is in a package's range like its release.
-		? versions.filter((v) => satisfies(targetPlatform, v.platform, { includePrerelease: true }))
-		: [];
-	const hasCompatibleVersions = compatibleVersions.length > 0;
 
-	// The version picked, or the first compatible one — recomputed every
-	// render, so a pick that stopped being compatible (another platform
-	// chosen, or the list loaded late) falls back instead of staying empty.
-	const [pickedId, setVersionSelectedId] = useState<string | undefined>(selectedId);
-	const versionSelectedId = compatibleVersions.some((v) => v.id === pickedId)
-		? pickedId!
-		: compatibleVersions[0]?.id ?? "";
-	// Another version of the selected board can still be picked.
-	const selected = selectedId !== undefined && versionSelectedId === selectedId;
+	const { data } = useQuery({
+		queryKey: ["package-versions", packageId, targetPlatform],
+		queryFn: () => listPackageVersions(packageId, targetPlatform),
+		enabled: !!targetPlatform && !disabled,
+		staleTime: 60_000,
+	});
+	const versions = data?.versions ?? [];
+
+	// The version picked, or the one recommended for the platform.
+	const [picked, setPicked] = useState<string>();
+	const version = picked && versions.includes(picked) ? picked : data?.recommended ?? "";
+	const [chosen, setChosen] = useState<string>();
 
 	const handleSelect = () => {
-		const picked = compatibleVersions.find((v) => v.id === versionSelectedId);
-		if (!picked) return;
-		onSelect({ id: picked.id, name, version: picked.version, platform: picked.platform });
+		if (!version) return;
+		setChosen(version);
+		onSelect({ id: packageId, name, version });
 	};
 
 	return (
@@ -75,30 +75,31 @@ export const BoardCard: React.FC<BoardCardProps> = ({
 				{description}
 			</p>
 
+			{data && !data.recommended && (
+				<Text variant="low" size="xs">No version of it builds against platform {targetPlatform}.</Text>
+			)}
+
 			{!disabled && (
 				<div
 					className="flex items-center gap-2"
 					onClick={(e) => e.stopPropagation()}
 				>
-					<Select.Root
-						value={versionSelectedId}
-						onValueChange={setVersionSelectedId}
-					>
+					<Select.Root value={version} onValueChange={setPicked}>
 						<Select.Trigger placeholder="version" />
 						<Select.Content>
-							{compatibleVersions.map((v) => (
-								<Select.Item key={v.id} value={v.id}>
-									<Text>{v.version}</Text>
+							{versions.map((v) => (
+								<Select.Item key={v} value={v}>
+									<Text>{v}{v === data?.recommended ? " · recommended" : ""}</Text>
 								</Select.Item>
 							))}
 						</Select.Content>
 					</Select.Root>
 
-					{!selected ? (
+					{!(selected && chosen === version) ? (
 						<Button.Root
 							variant="primary"
 							size="md"
-							disabled={!hasCompatibleVersions || !versionSelectedId}
+							disabled={!version}
 							onClick={handleSelect}
 						>
 							<Button.Label>Select</Button.Label>

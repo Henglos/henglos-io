@@ -44,6 +44,7 @@ export const EditWorkflowPanel: React.FC<EditWorkflowPanelProps> = ({ workflowId
 const EditWorkflowForm: React.FC<{ workflow: WorkflowDetail; onClose: () => void }> = ({ workflow, onClose }) => {
 
 	const currentBoardId = workflow.data.board.packageId;
+	const currentBoardVersion = workflow.data.board.version;
 
 	const [name, setName] = useState(workflow.name);
 	const [description, setDescription] = useState(workflow.description);
@@ -58,8 +59,11 @@ const EditWorkflowForm: React.FC<{ workflow: WorkflowDetail; onClose: () => void
 		...(description.trim() !== workflow.description && { description: description.trim() }),
 	};
 	if (Object.keys(metadata).length > 0) patch.push({ op: "update:metadata", path: "", ...metadata });
+	// Another board — or another version of the same one (its configs kept where they still fit).
 	const boardChanged = board !== undefined && board.id !== currentBoardId;
-	if (boardChanged) patch.push({ op: "change:board", path: "", packageId: board.id });
+	const boardVersionChanged = board !== undefined && !boardChanged && board.version !== currentBoardVersion;
+	if (boardChanged) patch.push({ op: "change:board", path: "", packageId: board.id, version: board.version });
+	if (boardVersionChanged) patch.push({ op: "change:version", path: "", packageId: board.id, version: board.version });
 
 	const invalid = !name.trim() ? "The workflow needs a name" : !description.trim() ? "Add a description" : null;
 	const canSave = !invalid && patch.length > 0;
@@ -138,7 +142,7 @@ const EditWorkflowForm: React.FC<{ workflow: WorkflowDetail; onClose: () => void
 					<BoardPicker
 						platform={workflow.platform}
 						selectedId={board?.id ?? currentBoardId}
-						selectedLabel={board ? `${board.name} · ${board.version}` : workflow.data.board.base.name}
+						selectedLabel={board ? `${board.name} · ${board.version}` : `${workflow.data.board.base.name}${currentBoardVersion ? ` · ${currentBoardVersion}` : ""}`}
 						onSelect={setBoard}
 					/>
 					{boardChanged && (

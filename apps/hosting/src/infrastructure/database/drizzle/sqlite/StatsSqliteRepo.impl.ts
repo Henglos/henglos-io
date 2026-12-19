@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { count, countDistinct, eq, inArray } from 'drizzle-orm';
 import type { IStatsRepository, InstanceStats } from '@/domain/repositories/IStatsRepository.repo';
 import { SqliteConnection } from './SqliteConnection';
-import { accountPackages, drivers, packages, users, workflows } from './schema';
+import { accountPackages, drivers, users, workflows } from './schema';
 
 /** IStatsRepository on SQLite: counts over the whole database. */
 @Injectable()
@@ -16,7 +16,7 @@ export class StatsSqliteRepo implements IStatsRepository {
 			const total = async (table: typeof users | typeof workflows | typeof drivers) =>
 				(await db.select({ value: count() }).from(table))[0]?.value ?? 0;
 
-			const kinds = await db.select({ type: packages.type, value: countDistinct(packages.spec) }).from(packages).groupBy(packages.type);
+			const kinds = await db.select({ type: accountPackages.type, value: countDistinct(accountPackages.name) }).from(accountPackages).groupBy(accountPackages.type);
 
 			// A workflow's components are in its `data` (each by its account
 			// package's id) — counted once per workflow, by package spec.
@@ -26,9 +26,8 @@ export class StatsSqliteRepo implements IStatsRepository {
 			});
 			const ids = [...new Set(perWorkflow.flatMap(set => [...set]))];
 			const specs = new Map(ids.length === 0 ? [] : (await db
-				.select({ id: accountPackages.id, spec: packages.spec })
+				.select({ id: accountPackages.id, spec: accountPackages.name })
 				.from(accountPackages)
-				.innerJoin(packages, eq(accountPackages.packageId, packages.id))
 				.where(inArray(accountPackages.id, ids))).map(row => [row.id, row.spec] as const));
 			const componentUsage: Record<string, number> = {};
 			for (const set of perWorkflow) {

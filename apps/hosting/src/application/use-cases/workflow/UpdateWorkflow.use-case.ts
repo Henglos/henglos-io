@@ -1,11 +1,12 @@
 import { randomUUID } from 'crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { type IBoardSchema, type IComponentSchema, type IWorkflowRuntime, AddComponentToWorkflow, RemoveComponentFromWorkflow, AddActionToWorkflowComponent, RemoveActionFromWorkflowComponent, UpdateWorkflowActionConfiguration, BindWorkflowActionConfigurationOutput, SetWorkflowActionConfigurationCode, SetWorkflowActionNotes, RenameWorkflowAction, SetWorkflowActionDisabled, SetWorkflowActionPassContext, SetPlatformSetting, SetBoardOption, AddWorkflowVariable, UpdateWorkflowVariable, RemoveWorkflowVariable, BindWorkflowActionConfigurationVariable } from '@henglosio/workflow';
-import { CreateBoard, findAddableComponent, findNodeSchema } from '@henglosio/workflow';
+import { CreateBoard, ChangePackageVersion, findAddableComponent, findNodeSchema } from '@henglosio/workflow';
 import { hmutate } from 'hmutate';
 import {
 	UpdateWorkflowMetadataOperationSchema,
 	ChangeBoardOperationSchema,
+	ChangePackageVersionOperationSchema,
 	ChangePlatformOperationSchema,
 	SetPlatformSettingOperationSchema,
 	SetBoardOptionOperationSchema,
@@ -39,6 +40,8 @@ import { OperationNotPermitted } from '@/application/errors/Auth.error';
 import { WorkflowNotFound, ActionNotFound, WorkflowNameAlreadyInUse } from '@/application/errors/Workflow.error';
 import { PackageLink } from '@/domain/entities/PackageLink';
 import type { AccountPackage } from '@/domain/entities/AccountPackage';
+import type { Package } from '@/domain/entities/Package';
+import { PackageVersionsService } from '@/application/services/PackageVersions.service';
 import {
 	InvalidPackageType,
 	PackageNotFound,
@@ -47,7 +50,6 @@ import {
 import { PlatformNotFound } from '@/application/errors/services/Platform.error';
 import { DriverConnectionRegistry } from '@/application/services/DriverConnectionRegistry.service';
 import { PlatformService } from '@/application/services/Platform.service';
-import semver from 'semver';
 import { WorkflowCollabService } from '@/application/services/WorkflowCollab.service';
 import { WorkflowPackagesService } from '@/application/services/WorkflowPackages.service';
 import { TelemetryService, packageName } from "@/application/services/Telemetry.service";
@@ -64,6 +66,7 @@ type UpdateWorkflowInput = UpdateWorkflowIn;
 @Injectable()
 export class UpdateWorkflowUseCase {
 	private readonly createBoard = new CreateBoard();
+	private readonly changePackageVersion = new ChangePackageVersion();
 	private readonly addComponentToWorkflow = new AddComponentToWorkflow();
 	private readonly removeComponentFromWorkflow = new RemoveComponentFromWorkflow();
 	private readonly addActionToWorkflowComponent = new AddActionToWorkflowComponent();
@@ -96,17 +99,23 @@ export class UpdateWorkflowUseCase {
 		private readonly packageLinkRepository: IPackageLinkRepository,
 		private readonly telemetry: TelemetryService,
 		private readonly workflowPackages: WorkflowPackagesService,
+		private readonly packageVersions: PackageVersionsService,
 	) {}
 
-	// `board.packageId`/component `packageId` should always be an AccountPackage id, but
-	// some workflows (created before this was fixed) may have a PackageLink id stored
-	// instead — fall back to resolving through the link so those still sync correctly.
-	private async resolveAccountPackage(id: string) {
-		const direct = await this.accountPackageRepository.findById(id);
-		if (direct) return direct;
+	// A library entry of the user's, of the kind asked for.
+	private async libraryEntry(userId: string, id: string, type: AccountPackage['type']): Promise<AccountPackage> {
+		const entry = await this.accountPackageRepository.findById(id);
+		if (!entry) throw new PackageNotFound();
+		if (entry.userId !== userId) throw new OperationNotPermitted();
+		if (entry.type !== type) throw new InvalidPackageType();
+		return entry;
+	}
 
-		const link = await this.packageLinkRepository.findById(id);
-		return link?.accountPackage ?? null;
+	// A version of it: the one asked for, else the newest that builds against `platform`.
+	private async versionOf(entry: AccountPackage, platform: string, version?: string): Promise<Package> {
+		const pkg = version ? await this.packageVersions.get(entry, version) : await this.packageVersions.newestFor(entry, platform, entry.type);
+		if (pkg.type !== entry.type) throw new InvalidPackageType();
+		return pkg;
 	}
 
 	// The version must be published, and inside the platform range every
@@ -116,13 +125,12 @@ export class UpdateWorkflowUseCase {
 		const available = await this.platformService.list();
 		if (!available.includes(version)) throw new PlatformNotFound(version);
 
-		const packageIds = [data.board.packageId, ...new Set(data.components.map(c => c.packageId))];
-		const packages = await Promise.all(packageIds.map(id => this.resolveAccountPackage(id)));
-
-		for (const accountPackage of packages) {
-			const range = accountPackage?.pkg?.platform;
-			// A prerelease platform (1.6.1-dev.0) is in a package's range like its release.
-			if (range && !semver.satisfies(version, range, { includePrerelease: true })) throw new IncompatiblePlatformVersion;
+		// Each package once, at the version the workflow has it on.
+		const used = new Map([[data.board.packageId, data.board.version], ...data.components.map(c => [c.packageId, c.version] as const)]);
+		for (const [packageId, packageVersion] of used) {
+			const entry = packageVersion ? await this.accountPackageRepository.findById(packageId) : null;
+			if (!entry) continue;
+			if (!this.packageVersions.worksWith(await this.packageVersions.get(entry, packageVersion), version)) throw new IncompatiblePlatformVersion;
 		}
 	}
 
@@ -176,24 +184,18 @@ export class UpdateWorkflowUseCase {
 		});
 
 		// The board's package, linked to the workflow after the patch — see below.
-		let boardChange: AccountPackage | null = null;
+		let boardChange: { entry: AccountPackage; pkg: Package } | null = null;
 
 		mutate.operator(ChangeBoardOperationSchema, async (ctx) => {
-			const accountPkg = await this.accountPackageRepository.findById(
-				ctx.patch.packageId,
-			);
-			if (!accountPkg) throw new PackageNotFound();
-			if (accountPkg.userId !== userId) throw new OperationNotPermitted();
+			const entry = await this.libraryEntry(userId, ctx.patch.packageId, 'board');
+			const pkg = await this.versionOf(entry, workflow.platform, ctx.patch.version);
 
-			const pkg = accountPkg.pkg;
-			if (!pkg) throw new PackageNotFound();
-			if (pkg.type !== 'board') throw new InvalidPackageType();
-
-			boardChange = accountPkg;
+			boardChange = { entry, pkg };
 
 			const boardRuntime = this.createBoard.execute(
 				pkg.schema as IBoardSchema,
-				accountPkg.id!,
+				entry.id!,
+				pkg.version,
 			);
 
 			shouldSyncDrivers = true;
@@ -205,19 +207,18 @@ export class UpdateWorkflowUseCase {
 		});
 
 		mutate.operator(AddComponentOperationSchema, async (ctx) => {
-			const accountPkg = await this.accountPackageRepository.findById(
-				ctx.patch.packageId,
-			);
-			if (!accountPkg) throw new PackageNotFound();
-
-			const pkg = accountPkg.pkg;
-			if (!pkg) throw new PackageNotFound();
-			if (pkg.type !== 'component') throw new InvalidPackageType();
+			const current = ctx.target as unknown as IWorkflowRuntime;
+			const entry = await this.libraryEntry(userId, ctx.patch.packageId, 'component');
+			// Every component of a package is on one version — the one it already has.
+			const inUse = current.components.find(c => c.packageId === entry.id && c.version)?.version;
+			const pkg = await this.versionOf(entry, workflow.platform, inUse ?? ctx.patch.version);
+			if (!this.packageVersions.worksWith(pkg, workflow.platform)) throw new IncompatiblePlatformVersion();
 
 			const { workflow: updatedRuntime } = this.addComponentToWorkflow.execute(
-				ctx.target as unknown as IWorkflowRuntime,
+				current,
 				pkg.schema as IComponentSchema,
-				accountPkg.id!,
+				entry.id!,
+				pkg.version,
 			);
 
 			shouldSyncDrivers = true;
@@ -225,6 +226,19 @@ export class UpdateWorkflowUseCase {
 			this.telemetry.capture("component_added", { package: name, version: name === "third-party" ? null : pkg.version });
 
 			return updatedRuntime as unknown;
+		});
+
+		mutate.operator(ChangePackageVersionOperationSchema, async (ctx) => {
+			const current = ctx.target as unknown as IWorkflowRuntime;
+			const isBoard = current.board.packageId === ctx.patch.packageId;
+			if (!isBoard && !current.components.some(c => c.packageId === ctx.patch.packageId)) throw new PackageNotFound();
+
+			const entry = await this.libraryEntry(userId, ctx.patch.packageId, isBoard ? 'board' : 'component');
+			const pkg = await this.versionOf(entry, workflow.platform, ctx.patch.version);
+			if (!this.packageVersions.worksWith(pkg, workflow.platform)) throw new IncompatiblePlatformVersion();
+
+			shouldSyncDrivers = true;
+			return this.changePackageVersion.execute(current, entry.id!, pkg.version, pkg.schema) as unknown;
 		});
 
 		mutate.operator(RemoveComponentOperationSchema, async (ctx) => {
@@ -434,12 +448,11 @@ export class UpdateWorkflowUseCase {
 		// A new board must build against the workflow's platform, and gets its
 		// own link: GetWorkflow reads the board's schema through `boardId`, so
 		// without it the old board would keep showing.
-		const newBoard = boardChange as AccountPackage | null;
+		const newBoard = boardChange as { entry: AccountPackage; pkg: Package } | null;
 		let replacedBoardLink: string | null = null;
 		if (newBoard) {
-			const range = newBoard.pkg.platform;
-			if (range && !semver.satisfies(workflow.platform, range, { includePrerelease: true })) throw new IncompatiblePlatformVersion;
-			const link = await this.packageLinkRepository.save(PackageLink.fromAccountPackage(newBoard));
+			if (!this.packageVersions.worksWith(newBoard.pkg, workflow.platform)) throw new IncompatiblePlatformVersion;
+			const link = await this.packageLinkRepository.save(PackageLink.fromAccountPackage(newBoard.entry));
 			replacedBoardLink = workflow.boardId;
 			workflow.boardId = link.id!;
 		}

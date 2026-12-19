@@ -36,8 +36,10 @@ export const credentialBoardPath = (credentialId: string): string => `/secrets/$
 
 /** A component whose actions the workflow uses, and where they go on the board. */
 export type BoardInstallComponent = {
-	/** workflow.components[].packageId — the hosting turns it into name@version. */
+	/** workflow.components[].packageId — the hosting turns it into the package's name. */
 	packageId: string;
+	/** The package's version in the workflow. */
+	version: string;
 	displayName: string;
 	/** Its folder on the board: /components/<module>. */
 	module: string;
@@ -79,6 +81,7 @@ export class ResolveBoardInstall {
 
 			components.push({
 				packageId: component.packageId,
+				version: component.version,
 				displayName: component.base.displayName,
 				module: boardModuleName(component.base.displayName),
 				actions: [...actions.values()],

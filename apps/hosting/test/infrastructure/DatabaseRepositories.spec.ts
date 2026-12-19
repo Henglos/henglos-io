@@ -56,6 +56,7 @@ import { Workflow } from '@/domain/entities/Workflow';
 import { Driver } from '@/domain/entities/Driver';
 import { DriverPairToken } from '@/domain/entities/DriverPairToken';
 import type { IWorkflowRuntime } from '@henglosio/workflow';
+import { ConvertVersionedLibraryUseCase } from '@/application/use-cases/package/ConvertVersionedLibrary.use-case';
 
 // The real connections pull in p-retry (ESM only); the repositories get a stand-in here.
 jest.mock('@/infrastructure/database/drizzle/sqlite/SqliteConnection', () => ({ SqliteConnection: class {} }));
@@ -82,7 +83,9 @@ type Repos = {
 	stats: IStatsRepository;
 };
 
-type Provider = { name: string; open: () => Promise<{ repos: Repos; close: () => Promise<void> }> };
+// `exec`: raw SQL — for rows the repositories no longer write (a library from before it kept names).
+type Opened = { repos: Repos; exec: (sql: string) => Promise<unknown>; close: () => Promise<void> };
+type Provider = { name: string; open: () => Promise<Opened> };
 
 const connectionTo = (db: unknown) => ({ connection: (callback: (d: unknown) => unknown) => Promise.resolve(callback(db)) }) as never;
 
@@ -113,6 +116,7 @@ const PROVIDERS: Provider[] = [
 			migrateSqlite(db, { migrationsFolder: join(MIGRATIONS, 'migrations') });
 			return {
 				repos: sqliteRepos(connectionTo(db)),
+				exec: async (sql: string) => sqlite.exec(sql),
 				close: async () => { sqlite.close(); rmSync(dir, { recursive: true, force: true }); },
 			};
 		},
@@ -123,7 +127,7 @@ const PROVIDERS: Provider[] = [
 			const client = new PGlite();
 			const db = drizzlePglite(client, { schema: pgSchema });
 			await migratePglite(db, { migrationsFolder: join(MIGRATIONS, 'postgres') });
-			return { repos: postgresRepos(connectionTo(db)), close: () => client.close() };
+			return { repos: postgresRepos(connectionTo(db)), exec: (sql: string) => client.exec(sql), close: () => client.close() };
 		},
 	},
 	...(process.env.HIO_TEST_POSTGRES_URL ? [{
@@ -133,7 +137,7 @@ const PROVIDERS: Provider[] = [
 			await pool.query('DROP SCHEMA IF EXISTS public CASCADE; DROP SCHEMA IF EXISTS drizzle CASCADE; CREATE SCHEMA public;');
 			const db = drizzlePg(pool, { schema: pgSchema });
 			await migratePg(db, { migrationsFolder: join(MIGRATIONS, 'postgres') });
-			return { repos: postgresRepos(connectionTo(db)), close: () => pool.end() };
+			return { repos: postgresRepos(connectionTo(db)), exec: (sql: string) => pool.query(sql), close: () => pool.end() };
 		},
 	}] : []),
 ];
@@ -143,10 +147,11 @@ const runtime = (name: string, description = ''): IWorkflowRuntime => ({ name, d
 describe.each(PROVIDERS)('repositories on $name', ({ open }) => {
 
 	let repos: Repos;
+	let exec: Opened['exec'];
 	let close: () => Promise<void>;
 
 	beforeAll(async () => {
-		({ repos, close } = await open());
+		({ repos, exec, close } = await open());
 	}, 60_000);
 
 	afterAll(async () => close?.());
@@ -159,8 +164,8 @@ describe.each(PROVIDERS)('repositories on $name', ({ open }) => {
 	const newPackage = (name: string, type: 'board' | 'component' = 'board') => repos.packages.save(
 		new Package(null, name, `@test/${name}-${randomUUID().slice(0, 8)}`, '1.0.0', 'Ada', 'x'.repeat(2000), type, { name } as never, 'https://registry.example', '1.0.0'),
 	);
-	const library = async (userId: string, name: string) => {
-		const accountPackage = await repos.accountPackages.save(new AccountPackage(null, userId, await newPackage(name), null));
+	const library = async (userId: string, name: string, type: 'board' | 'component' = 'board') => {
+		const accountPackage = await repos.accountPackages.save(AccountPackage.create({ userId, name: `@test/${name}-${randomUUID().slice(0, 8)}`, registry: '', type }));
 		const link = await repos.links.save(PackageLink.fromAccountPackage(accountPackage));
 		return { accountPackage, link };
 	};
@@ -180,15 +185,21 @@ describe.each(PROVIDERS)('repositories on $name', ({ open }) => {
 		expect(Math.abs(again.refreshTokenExpiresAt!.getTime() - expiresAt.getTime())).toBeLessThan(1000);
 	});
 
-	it('lists a library, searching names whatever their case — and long descriptions fit', async () => {
+	it('lists a library by name, searching names whatever their case', async () => {
 		const user = await newUser();
 		await library(user.id!, 'Esp32-Board');
-		await library(user.id!, 'oled');
+		await library(user.id!, 'oled', 'component');
 
 		const found = await repos.accountPackages.findAllByUser(user.id!, { q: 'esp32' });
-		expect(found.map(item => item.pkg.name)).toEqual(['Esp32-Board']);
-		expect(found[0].pkg.description).toHaveLength(2000);
-		expect(await repos.accountPackages.findAllByUser(user.id!, { type: 'board' })).toHaveLength(2);
+		expect(found.map(item => item.name)).toEqual([expect.stringMatching(/^@test\/Esp32-Board-/)]);
+		expect(await repos.accountPackages.findAllByUser(user.id!, { type: 'board' })).toHaveLength(1);
+		expect(await repos.accountPackages.findByUserName(user.id!, found[0].name)).toMatchObject({ id: found[0].id });
+	});
+
+	it('caches package versions — long descriptions fit', async () => {
+		const pkg = await newPackage('cached');
+		const found = (await repos.packages.findByNameVersion(pkg.spec, '1.0.0'))!;
+		expect(found.description).toHaveLength(2000);
 	});
 
 	it('removes an account package with its links, in one go', async () => {
@@ -206,7 +217,7 @@ describe.each(PROVIDERS)('repositories on $name', ({ open }) => {
 
 		const now = new Date();
 		const saved = await repos.workflows.save(new Workflow(null, user.id!, runtime('Greenhouse Monitor', 'soil and air'), board.link.id!, '1.0.0', [sensor.link], now, now));
-		expect(saved.components.map(c => c.accountPackage?.pkg.name)).toEqual(['sensor']);
+		expect(saved.components.map(c => c.accountPackage?.name)).toEqual([sensor.accountPackage.name]);
 		expect((saved.data as unknown as { name: string }).name).toBe('Greenhouse Monitor');
 
 		await repos.workflows.save(new Workflow(null, user.id!, runtime('Doorbell'), board.link.id!, '1.0.0', [], now, now));
@@ -269,34 +280,77 @@ describe.each(PROVIDERS)('repositories on $name', ({ open }) => {
 		expect((await repos.offers.findNamesByUser(user.id!)).sort()).toEqual(['@henglosio/esp32', '@henglosio/oled', '@henglosio/servo']);
 	});
 
-	it('adds a batch of package versions to a library at once — sharing the versions, skipping what\'s there', async () => {
+	it('adds a batch of packages to a library at once, by name — skipping what\'s there', async () => {
 		const tag = randomUUID().slice(0, 8);
-		const version = (name: string, type: 'board' | 'component') =>
-			new Package(null, name, `@batch-${tag}/${name}`, '2.0.0', 'Ada', 'd', type, { name } as never, 'https://registry.example', '1.0.0');
-		const entries = [
-			{ pkg: version('esp32', 'board'), token: null },
-			{ pkg: version('oled', 'component'), token: 'secret' },
+		const ada = await newUser();
+		const entries = (userId: string) => [
+			AccountPackage.create({ userId, name: `@batch-${tag}/esp32`, registry: '', type: 'board' }),
+			AccountPackage.create({ userId, name: `@batch-${tag}/oled`, registry: 'https://registry.example', type: 'component', token: 'secret' }),
 		];
 
-		const ada = await newUser();
-		const added = await repos.accountPackages.addAll(ada.id!, entries);
-		expect(added.map(item => item.pkg.name).sort()).toEqual(['esp32', 'oled']);
-		expect(added.find(item => item.pkg.name === 'oled')!.token).toBe('secret');
-		expect(added.every(item => item.userId === ada.id && item.pkg.id)).toBe(true);
+		const added = await repos.accountPackages.addAll(ada.id!, entries(ada.id!));
+		expect(added.map(item => item.name).sort()).toEqual([`@batch-${tag}/esp32`, `@batch-${tag}/oled`]);
+		expect(added.find(item => item.type === 'component')).toMatchObject({ token: 'secret', registry: 'https://registry.example' });
 
-		// Again: nothing new — the same installs come back.
-		const again = await repos.accountPackages.addAll(ada.id!, entries);
+		// Again: nothing new — the same entries come back.
+		const again = await repos.accountPackages.addAll(ada.id!, entries(ada.id!));
 		expect(again.map(item => item.id).sort()).toEqual(added.map(item => item.id).sort());
 		expect(await repos.accountPackages.findAllByUser(ada.id!)).toHaveLength(2);
 
-		// Another user: their own installs, of the very same stored versions.
+		// Another user: their own entries.
 		const bob = await newUser();
-		const bobs = await repos.accountPackages.addAll(bob.id!, entries);
-		expect(bobs.map(item => item.pkg.id).sort()).toEqual(added.map(item => item.pkg.id).sort());
+		const bobs = await repos.accountPackages.addAll(bob.id!, entries(bob.id!));
 		expect(bobs.map(item => item.id).sort()).not.toEqual(added.map(item => item.id).sort());
-		expect(await repos.packages.findAllByName(`@batch-${tag}/esp32`)).toHaveLength(1);
 
 		expect(await repos.accountPackages.addAll(bob.id!, [])).toEqual([]);
+	});
+
+	it('converts a library of versions to names — the versions go into the workflows', async () => {
+		const user = await newUser();
+		const tag = randomUUID().slice(0, 8);
+		const save = (spec: string, version: string, type: 'board' | 'component') =>
+			repos.packages.save(new Package(null, spec, spec, version, 'Ada', 'd', type, { name: spec, displayName: spec } as never, 'https://registry.example', '^1.0.0'));
+		const board = await save(`@old-${tag}/board`, '1.0.0', 'board');
+		const led1 = await save(`@old-${tag}/led`, '1.0.0', 'component');
+		const led2 = await save(`@old-${tag}/led`, '1.2.0', 'component');
+
+		// The old rows: one entry per version, filled by the migration from its package.
+		const entry = async (pkg: Package) => {
+			const id = randomUUID();
+			await exec(`INSERT INTO account_packages (id, user_id, name, registry, type, token, package_id) VALUES ('${id}', '${user.id}', '${pkg.spec}', '${pkg.registry}', '${pkg.type}', NULL, '${pkg.id}')`);
+			return id;
+		};
+		const boardEntry = await entry(board);
+		const oldLed = await entry(led1);
+		const newLed = await entry(led2);
+
+		const link = (id: string) => repos.links.save(new PackageLink(null, 'user', null, new AccountPackage(id, user.id!, '', '', 'board', null)));
+		const boardLink = await link(boardEntry);
+		const oldLedLink = await link(oldLed);
+		const node = (packageId: string, id: string) => ({ id, packageId, alias: id, base: { displayName: id }, actions: [] });
+		const data = (components: unknown[]) => ({ name: 'x', description: '', board: { id: 'b', packageId: boardEntry, base: { name: 'b' }, configurations: [], connection: null, actions: [] }, components, connections: [] }) as unknown as IWorkflowRuntime;
+		const now = new Date();
+		const onOld = await repos.workflows.save(new Workflow(null, user.id!, data([node(oldLed, 'a')]), boardLink.id!, '1.0.0', [oldLedLink], now, now));
+		await repos.workflows.saveCollabState(onOld.id!, onOld.data, new Uint8Array([1, 2, 3]));
+		const onNew = await repos.workflows.save(new Workflow(null, user.id!, data([node(newLed, 'c')]), boardLink.id!, '1.0.0', [], now, now));
+
+		const convert = new ConvertVersionedLibraryUseCase(repos.accountPackages, repos.links, repos.workflows);
+		expect(await convert.execute()).toBeGreaterThanOrEqual(3);
+
+		// One entry per name — the newest's.
+		const libraryNow = await repos.accountPackages.findAllByUser(user.id!);
+		expect(libraryNow.map(item => item.id).sort()).toEqual([boardEntry, newLed].sort());
+
+		// Each workflow keeps the version it was on, pointing at the entry that stays.
+		const old = (await repos.workflows.findById(onOld.id!))!;
+		expect(old.data.board).toMatchObject({ packageId: boardEntry, version: '1.0.0' });
+		expect(old.data.components[0]).toMatchObject({ packageId: newLed, version: '1.0.0' });
+		expect(old.components.map(c => c.accountPackage?.id)).toEqual([newLed]);
+		expect(await repos.workflows.findCollabState(onOld.id!)).toBeNull();
+		expect((await repos.workflows.findById(onNew.id!))!.data.components[0]).toMatchObject({ packageId: newLed, version: '1.2.0' });
+
+		// Done: nothing left to convert.
+		expect(await convert.execute()).toBe(0);
 	});
 
 	it('counts the instance, and deletes a user with everything of theirs', async () => {

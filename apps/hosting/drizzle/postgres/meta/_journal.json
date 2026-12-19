@@ -15,6 +15,13 @@
       "when": 1797460613163,
       "tag": "0001_enable_row_level_security",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797603286899,
+      "tag": "0002_library_by_name",
+      "breakpoints": true
     }
   ]
 }

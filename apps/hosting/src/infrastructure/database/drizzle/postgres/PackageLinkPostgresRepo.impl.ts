@@ -6,13 +6,13 @@ import { AccountPackage } from "@/domain/entities/AccountPackage";
 import { PostgresConnection } from './PostgresConnection';
 import type { IBoardSchema, IComponentSchema } from "@henglosio/workflow";
 import { eq } from 'drizzle-orm';
-import { packageLinks, packages } from './schema';
+import { accountPackages, packageLinks, packages } from './schema';
 
 type PackageRow = typeof packages.$inferSelect;
 
 type PackageLinkRow = typeof packageLinks.$inferSelect & {
 	package: PackageRow | null;
-	accountPackage: ({ id: string; userId: string; token: string | null; package: PackageRow }) | null;
+	accountPackage: typeof accountPackages.$inferSelect | null;
 };
 
 /**
@@ -44,12 +44,7 @@ export class PackageLinkPostgresRepo implements IPackageLinkRepository {
 		const pkg = raw.package ? this.pkgToDomain(raw.package) : null;
 
 		const accountPkg = raw.accountPackage
-			? new AccountPackage(
-				raw.accountPackage.id,
-				raw.accountPackage.userId,
-				this.pkgToDomain(raw.accountPackage.package),
-				raw.accountPackage.token,
-			)
+			? new AccountPackage(raw.accountPackage.id, raw.accountPackage.userId, raw.accountPackage.name, raw.accountPackage.registry, raw.accountPackage.type, raw.accountPackage.token)
 			: null;
 
 		return new PackageLink(raw.id, raw.origin, pkg, accountPkg);
@@ -58,7 +53,7 @@ export class PackageLinkPostgresRepo implements IPackageLinkRepository {
 
 	private readonly withRelations = {
 		package: true,
-		accountPackage: { with: { package: true } },
+		accountPackage: true,
 	} as const;
 
 	async save(link: PackageLink): Promise<PackageLink> {

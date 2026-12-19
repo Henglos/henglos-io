@@ -3,7 +3,6 @@ import { ResolveBoardInstall, boardOptionScope, describeUnsupported, unsupported
 import { checkPlatformSettings, type BoardInstall } from "@henglosio/shared";
 
 import type { IAccountPackageRepository } from "@/domain/repositories/IAccountPackageRepository.repo";
-import type { IPackageLinkRepository } from "@/domain/repositories/IPackageLinkRepository.repo";
 import type { IWorkflowFileRepository } from "@/domain/repositories/IWorkflowFileRepository.repo";
 import type { IWorkflowRepository } from "@/domain/repositories/IWorkflowRepository.repo";
 import { InvalidPlatformSettings, InvalidWorkflowFile, UnsupportedCapability } from "@/application/errors/Workflow.error";
@@ -11,7 +10,6 @@ import { PlatformNotFound } from "@/application/errors/services/Platform.error";
 import { GetPlatformSettingsUseCase } from "../platform/GetPlatformSettings.use-case";
 import { CredentialService } from "@/application/services/Credential.service";
 import { PackageRegistryService } from "@/application/services/PackageRegistry.service";
-import type { AccountPackage } from "@/domain/entities/AccountPackage";
 import { createHash } from "crypto";
 
 /**
@@ -30,7 +28,6 @@ export class BuildBoardInstall {
 
 	constructor(
 		@Inject("IAccountPackageRepository") private readonly accountPackageRepository: IAccountPackageRepository,
-		@Inject("IPackageLinkRepository") private readonly packageLinkRepository: IPackageLinkRepository,
 		@Inject("IWorkflowFileRepository") private readonly fileRepository: IWorkflowFileRepository,
 		@Inject("IWorkflowRepository") private readonly workflowRepository: IWorkflowRepository,
 		private readonly getPlatformSettings: GetPlatformSettingsUseCase,
@@ -38,16 +35,10 @@ export class BuildBoardInstall {
 		private readonly registry: PackageRegistryService,
 	) {}
 
-	// A component's packageId is an AccountPackage id — or, on workflows
-	// older than that, a PackageLink id (same fallback as UpdateWorkflow).
-	private async spec(packageId: string): Promise<{ name: string; version: string } | null> {
-		const accountPackage = await this.accountPackage(packageId);
-		return accountPackage ? { name: accountPackage.pkg.spec, version: accountPackage.pkg.version } : null;
-	}
-
-	private async accountPackage(packageId: string): Promise<AccountPackage | null> {
-		const direct = await this.accountPackageRepository.findById(packageId);
-		return direct ?? (await this.packageLinkRepository.findById(packageId))?.accountPackage ?? null;
+	// A component's package: its library entry's name, at the workflow's version.
+	private async spec(component: { packageId: string; version: string }): Promise<{ name: string; version: string } | null> {
+		const entry = await this.accountPackageRepository.findById(component.packageId);
+		return entry && component.version ? { name: entry.name, version: component.version } : null;
 	}
 
 	/**
@@ -61,12 +52,11 @@ export class BuildBoardInstall {
 	async sources(workflow: IWorkflowRuntime): Promise<Record<string, Record<string, string>>> {
 		const sources: Record<string, Record<string, string>> = {};
 		for (const component of this.resolve.execute(workflow).components) {
-			const accountPackage = await this.accountPackage(component.packageId);
-			if (!accountPackage) continue;
-			const { spec, version, registry } = accountPackage.pkg;
-			const key = `${spec}@${version}`;
+			const entry = await this.accountPackageRepository.findById(component.packageId);
+			if (!entry || !component.version) continue;
+			const key = `${entry.name}@${component.version}`;
 			if (sources[key]) continue;
-			sources[key] = Object.fromEntries(await this.registry.readSources(key, registry, accountPackage.token ?? undefined));
+			sources[key] = Object.fromEntries(await this.registry.readSources(key, entry.registry || undefined, entry.token ?? undefined));
 		}
 		return sources;
 	}
@@ -88,7 +78,7 @@ export class BuildBoardInstall {
 
 		const components: BoardInstall["components"] = [];
 		for (const component of needed.components) {
-			const spec = await this.spec(component.packageId);
+			const spec = await this.spec(component);
 			// A package gone from the account: its actions can't run anyway —
 			// the board answers ACTION_NOT_FOUND, which the session reports.
 			if (!spec) continue;

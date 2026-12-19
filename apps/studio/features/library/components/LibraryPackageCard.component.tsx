@@ -12,7 +12,6 @@ type LibraryPackageCardProps = {
 /** One package of the library — same look as the studio's Component Store, as a card. */
 export const LibraryPackageCard: React.FC<LibraryPackageCardProps> = ({ pkg, selected, onSelect }) => {
 
-	const latest = pkg.versions[0];
 	const isBoard = pkg.type === "board";
 	const Icon = isBoard ? Blocks : Box;
 
@@ -59,13 +58,10 @@ export const LibraryPackageCard: React.FC<LibraryPackageCardProps> = ({ pkg, sel
 			</Text>
 
 			<div className="flex items-center gap-2 mt-auto pt-3 border-t border-line-subtle w-full min-w-0">
-				{latest && (
-					<span className="shrink-0 px-1.5 h-5 inline-flex items-center rounded-sm bg-field border border-line-subtle font-mono text-xs text-fg-secondary">
-						v{latest.version}
+				{pkg.latest && (
+					<span className="shrink-0 px-1.5 h-5 inline-flex items-center rounded-sm bg-field border border-line-subtle font-mono text-xs text-fg-secondary" title="The newest version — each workflow picks its own">
+						v{pkg.latest}
 					</span>
-				)}
-				{pkg.versions.length > 1 && (
-					<Text variant="low" size="xs" className="shrink-0">+{pkg.versions.length - 1} more</Text>
 				)}
 				<span className="ml-auto flex items-center gap-1 min-w-0 text-fg-muted">
 					<User size={11} className="shrink-0" />

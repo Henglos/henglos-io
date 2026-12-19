@@ -1,151 +1,93 @@
 import { Injectable } from "@nestjs/common";
-import { IAccountPackageRepository, AccountPackageFilters } from "@/domain/repositories/IAccountPackageRepository.repo";
+import { IAccountPackageRepository, AccountPackageFilters, VersionedAccountPackage } from "@/domain/repositories/IAccountPackageRepository.repo";
 import { AccountPackage } from "@/domain/entities/AccountPackage";
-import { Package } from "@/domain/entities/Package";
 import { SqliteConnection } from './SqliteConnection';
-import type { IBoardSchema, IComponentSchema } from "@henglosio/workflow";
-import { and, eq, inArray, like, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, like, sql } from 'drizzle-orm';
 import { accountPackages, packageLinks, packages, workflowComponents, workflows } from './schema';
 
-/** IAccountPackageRepository on SQLite: the `account_packages` table, each row loaded with its package. */
+/** IAccountPackageRepository on SQLite: the `account_packages` table. */
 @Injectable()
 export class AccountPackageSqliteRepo implements IAccountPackageRepository {
 
 	constructor(private readonly database: SqliteConnection) {}
 
-	private packageToDomain(row: typeof packages.$inferSelect): Package {
-		return new Package(
-			row.id,
-			row.name,
-			row.spec,
-			row.version,
-			row.author,
-			row.description,
-			row.type,
-			row.schema as IBoardSchema | IComponentSchema,
-			row.registry,
-			row.platform,
-		);
-	}
-
-	private toDomain(row: typeof accountPackages.$inferSelect & { package: typeof packages.$inferSelect }): AccountPackage {
-		return new AccountPackage(
-			row.id,
-			row.userId,
-			this.packageToDomain(row.package),
-			row.token,
-		);
+	private toDomain(row: typeof accountPackages.$inferSelect): AccountPackage {
+		return new AccountPackage(row.id, row.userId, row.name, row.registry, row.type, row.token);
 	}
 
 	async save(pkg: AccountPackage): Promise<AccountPackage> {
 
-		const raw = await this.database.connection(async (db) => {
+		const [row] = await this.database.connection((db) => db.insert(accountPackages).values({
+			userId: pkg.userId,
+			name: pkg.name,
+			registry: pkg.registry,
+			type: pkg.type,
+			token: pkg.token,
+		}).returning());
 
-			const [row] = await db.insert(accountPackages).values({
-				userId: pkg.userId,
-				packageId: pkg.pkg.id!,
-				token: pkg.token,
-			}).returning();
-
-			return db.query.accountPackages.findFirst({
-				where: eq(accountPackages.id, row.id),
-				with: { package: true },
-			});
-
-		});
-
-		return this.toDomain(raw!);
+		return this.toDomain(row);
 
 	}
 
-	// One transaction, a batch insert per table: the versions no one stored yet
-	// (a version is shared — packages_spec_version_unique), then the installs
-	// the user doesn't have (account_packages_user_package_unique) — both skip
-	// what's there. Then the user's install of each, read back with its package.
-	async addAll(userId: string, entries: { pkg: Package; token: string | null }[]): Promise<AccountPackage[]> {
+	// One transaction: the names the user doesn't have yet go in, one batch insert.
+	async addAll(userId: string, entries: AccountPackage[]): Promise<AccountPackage[]> {
 
 		if (entries.length === 0) return [];
-		const versionOf = (spec: string, version: string) => `${spec}@${version}`;
+		const names = [...new Set(entries.map((entry) => entry.name))];
 
-		const packageIds = await this.database.connection((db) => db.transaction((tx) => {
+		const rows = await this.database.connection((db) => db.transaction((tx) => {
 
-			tx.insert(packages).values(entries.map(({ pkg }) => ({
-				name: pkg.name,
-				spec: pkg.spec,
-				version: pkg.version,
-				author: pkg.author,
-				description: pkg.description,
-				type: pkg.type,
-				schema: pkg.schema,
-				registry: pkg.registry,
-				platform: pkg.platform,
-			}))).onConflictDoNothing({ target: [packages.spec, packages.version] }).run();
+			const had = new Set(tx.select({ name: accountPackages.name }).from(accountPackages)
+				.where(and(eq(accountPackages.userId, userId), inArray(accountPackages.name, names)))
+				.all().map((row) => row.name));
 
-			const stored = tx.select({ id: packages.id, spec: packages.spec, version: packages.version }).from(packages)
-				.where(or(...entries.map(({ pkg }) => and(eq(packages.spec, pkg.spec), eq(packages.version, pkg.version)))))
+			const fresh = names.filter((name) => !had.has(name)).map((name) => entries.find((entry) => entry.name === name)!);
+			if (fresh.length > 0) {
+				tx.insert(accountPackages).values(fresh.map((entry) => ({
+					userId,
+					name: entry.name,
+					registry: entry.registry,
+					type: entry.type,
+					token: entry.token,
+				}))).run();
+			}
+
+			return tx.select().from(accountPackages)
+				.where(and(eq(accountPackages.userId, userId), inArray(accountPackages.name, names)))
 				.all();
-			const idOf = new Map(stored.map((row) => [versionOf(row.spec, row.version), row.id]));
-
-			tx.insert(accountPackages).values(entries.map(({ pkg, token }) => ({
-				userId,
-				packageId: idOf.get(versionOf(pkg.spec, pkg.version))!,
-				token,
-			}))).onConflictDoNothing({ target: [accountPackages.userId, accountPackages.packageId] }).run();
-
-			return [...idOf.values()];
 
 		}));
 
-		return this.findAllByUserPackages(userId, packageIds);
-
-	}
-
-	// The user's installs of these package versions, each with its package.
-	private async findAllByUserPackages(userId: string, packageIds: string[]): Promise<AccountPackage[]> {
-
-		const rows = await this.database.connection((db) => db
-			.select({ accountPackage: accountPackages, package: packages })
-			.from(accountPackages)
-			.innerJoin(packages, eq(accountPackages.packageId, packages.id))
-			.where(and(eq(accountPackages.userId, userId), inArray(accountPackages.packageId, packageIds))));
-
-		return rows.map((r) => this.toDomain({ ...r.accountPackage, package: r.package }));
+		return rows.map((row) => this.toDomain(row));
 
 	}
 
 	async findById(id: string): Promise<AccountPackage | null> {
 
-		const raw = await this.database.connection((db) => db.query.accountPackages.findFirst({
-			where: eq(accountPackages.id, id),
-			with: { package: true },
-		}));
-		return raw ? this.toDomain(raw) : null;
+		const [row] = await this.database.connection((db) => db.select().from(accountPackages).where(eq(accountPackages.id, id)).limit(1));
+		return row ? this.toDomain(row) : null;
 
 	}
 
-	async findByUserPackage(userId: string, packageId: string): Promise<AccountPackage | null> {
+	async findByUserName(userId: string, name: string): Promise<AccountPackage | null> {
 
-		const raw = await this.database.connection((db) => db.query.accountPackages.findFirst({
-			where: and(eq(accountPackages.userId, userId), eq(accountPackages.packageId, packageId)),
-			with: { package: true },
-		}));
-		return raw ? this.toDomain(raw) : null;
+		const [row] = await this.database.connection((db) => db.select().from(accountPackages)
+			.where(and(eq(accountPackages.userId, userId), eq(accountPackages.name, name)))
+			.limit(1));
+		return row ? this.toDomain(row) : null;
 
 	}
 
 	async findAllByUser(userId: string, filters?: AccountPackageFilters): Promise<AccountPackage[]> {
 
-		const rows = await this.database.connection((db) => db
-			.select({ accountPackage: accountPackages, package: packages })
-			.from(accountPackages)
-			.innerJoin(packages, eq(accountPackages.packageId, packages.id))
+		const rows = await this.database.connection((db) => db.select().from(accountPackages)
 			.where(and(
 				eq(accountPackages.userId, userId),
-				filters?.q ? like(packages.name, `%${filters.q}%`) : undefined,
-				filters?.type ? eq(packages.type, filters.type) : undefined,
+				filters?.q ? like(accountPackages.name, `%${filters.q}%`) : undefined,
+				filters?.type ? eq(accountPackages.type, filters.type) : undefined,
 			)));
 
-		return rows.map((r) => this.toDomain({ ...r.accountPackage, package: r.package }));
+		return rows.map((row) => this.toDomain(row));
 
 	}
 
@@ -180,6 +122,28 @@ export class AccountPackageSqliteRepo implements IAccountPackageRepository {
 		await this.database.connection(async (db) => db.transaction((tx) => {
 			tx.delete(packageLinks).where(eq(packageLinks.accountPackageId, id)).run();
 			tx.delete(accountPackages).where(eq(accountPackages.id, id)).run();
+		}));
+
+	}
+
+	async findVersioned(): Promise<VersionedAccountPackage[]> {
+
+		return this.database.connection((db) => db
+			.select({ id: accountPackages.id, userId: accountPackages.userId, name: accountPackages.name, version: packages.version })
+			.from(accountPackages)
+			.innerJoin(packages, eq(accountPackages.packageId, packages.id))
+			.where(isNotNull(accountPackages.packageId)));
+
+	}
+
+	async merge(survivorId: string, duplicateIds: string[]): Promise<void> {
+
+		await this.database.connection(async (db) => db.transaction((tx) => {
+			if (duplicateIds.length > 0) {
+				tx.update(packageLinks).set({ accountPackageId: survivorId }).where(inArray(packageLinks.accountPackageId, duplicateIds)).run();
+				tx.delete(accountPackages).where(inArray(accountPackages.id, duplicateIds)).run();
+			}
+			tx.update(accountPackages).set({ packageId: null }).where(eq(accountPackages.id, survivorId)).run();
 		}));
 
 	}

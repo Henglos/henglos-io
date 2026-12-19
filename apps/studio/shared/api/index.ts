@@ -8,4 +8,4 @@ export * from "./credentials";
 export * from "./browser";
 
 export type { WorkflowDetail } from "@shared/types/workflow.types";
-export type { PackageSchema, PackageGroup } from "@shared/types/package.types";
+export type { PackageSchema } from "@shared/types/package.types";

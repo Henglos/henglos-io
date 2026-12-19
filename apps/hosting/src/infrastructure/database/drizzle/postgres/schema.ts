@@ -53,9 +53,10 @@ export const usersRelations = relations(users, ({ many }) => ({
 }));
 
 
-// Every package version read from a registry — once per spec@version, shared
-// by every user who installs it. `schema` is its board or component schema;
-// `platform`, the platform versions it works with.
+// A cache of the package versions read from registries — once per
+// spec@version, shared by every user; filled when a workflow uses a version
+// (PackageVersionsService), never kept by hand. `schema` is its board or
+// component schema; `platform`, the platform versions it works with.
 export const packages = pgTable('packages', {
 	id: varchar('id', { length: 36 }).primaryKey().$defaultFn(() => crypto.randomUUID()),
 	name: varchar('name', { length: 214 }).notNull(),
@@ -76,13 +77,20 @@ export const packagesRelations = relations(packages, ({ many }) => ({
 	packageLinks: many(packageLinks),
 }));
 
-// The users' libraries: which package versions each one installed — with the
-// registry token, for a private package.
+// The users' libraries: the packages each one added, by npm name — each
+// workflow picks its versions. With the registry it's read from, and its token
+// for a private package.
+//
+// package_id: the version a library entry stood for before libraries kept
+// names — read once by ConvertVersionedLibrary, null after.
 export const accountPackages = pgTable('account_packages', {
 	id: varchar('id', { length: 36 }).primaryKey().$defaultFn(() => crypto.randomUUID()),
 	userId: varchar('user_id', { length: 36 }).notNull().references(() => users.id),
-	packageId: varchar('package_id', { length: 36 }).notNull().references(() => packages.id),
+	name: varchar('name', { length: 214 }).notNull().default(''),
+	registry: varchar('registry', { length: 512 }).notNull().default(''),
+	type: varchar('type', { length: 16, enum: ['board', 'component'] }).notNull().default('component'),
 	token: varchar('token', { length: 512 }),
+	packageId: varchar('package_id', { length: 36 }).references(() => packages.id),
 }, (table) => [
 	unique('account_packages_user_package_unique').on(table.userId, table.packageId),
 ]).enableRLS();

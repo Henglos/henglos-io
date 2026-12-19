@@ -16,6 +16,9 @@ export const BuildSection: React.FC<{ workflow: WorkflowDetail }> = ({ workflow 
 			<Field label="Package ID">
 				<ReadValue value={board.packageId} mono />
 			</Field>
+			<Field label="Version">
+				<ReadValue value={board.version || "—"} mono />
+			</Field>
 
 			<div className="border-t border-line pt-6 flex flex-col gap-6">
 				<SectionTitle>Workspace</SectionTitle>

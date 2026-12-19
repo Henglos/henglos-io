@@ -39,6 +39,7 @@ export const CreateWorkflowPanel: React.FC<CreateWorkflowPanelProps> = ({ onClos
 			name: name.trim(),
 			description: description.trim(),
 			boardId: pkgSelected!.id,
+			boardVersion: pkgSelected!.version,
 			platform: selectedPlatform
 		}),
 		onSuccess: () => {

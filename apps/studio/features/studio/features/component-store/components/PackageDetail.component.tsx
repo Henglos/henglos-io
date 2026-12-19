@@ -5,7 +5,7 @@ import type { PackageListItem } from "@henglosio/shared";
 import type { IComponentSchema } from "@henglosio/workflow";
 import { Box, ChevronLeft, Plus, Trash, User, Zap } from "lucide-react";
 import clsx from "clsx";
-import { getPackageSchema } from "@shared/api";
+import { getPackageSchema, listPackageVersions } from "@shared/api";
 import { useAtomValue } from "jotai";
 import { missingCapabilities } from "@henglosio/workflow";
 import { WorkflowAtom } from "@/features/studio/store/workflow.store";
@@ -15,23 +15,37 @@ import { TriggerTag } from "@/features/studio/components/NodePorts/CardPort";
 
 type PackageDetailProps = {
 	pkg: PackageListItem;
-	installed: boolean;
+	/** The version the workflow has it on — undefined when it isn't in the workflow. */
+	installedVersion: string | undefined;
+	/** The workflow's platform — the version offered first builds against it. */
+	platform: string | undefined;
 	onBack: () => void;
-	onAddComponentCb?: (versionId: string) => void;
-	onRemoveComponentCb?: (versionId: string) => void;
+	onAddComponentCb?: (version: string) => void;
+	onRemoveComponentCb?: () => void;
+	onChangeVersionCb?: (version: string) => void;
 };
 
-export const PackageDetail: React.FC<PackageDetailProps> = ({ pkg, installed, onBack, onAddComponentCb: onAddComponentCb, onRemoveComponentCb }) => {
+export const PackageDetail: React.FC<PackageDetailProps> = ({ pkg, installedVersion, platform, onBack, onAddComponentCb, onRemoveComponentCb, onChangeVersionCb }) => {
 
-	const [versionId, setVersionId] = useState(pkg.versions[0]?.id ?? "");
+	const installed = installedVersion !== undefined;
 
-	const { data, isLoading } = useQuery({
-		queryKey: ["package-schema", versionId],
-		queryFn: () => getPackageSchema(versionId),
-		enabled: !!versionId,
+	// Its versions on the registry — the one recommended builds against the workflow's platform.
+	const { data: versions } = useQuery({
+		queryKey: ["package-versions", pkg.id, platform],
+		queryFn: () => listPackageVersions(pkg.id, platform),
+		staleTime: 60_000,
 	});
 
-	const version = pkg.versions.find(v => v.id === versionId);
+	// The one picked; else the workflow's, else the one recommended.
+	const [picked, setPicked] = useState<string>();
+	const version = picked ?? (installedVersion || versions?.recommended || versions?.latest || "");
+
+	const { data, isLoading } = useQuery({
+		queryKey: ["package-schema", pkg.id, version],
+		queryFn: () => getPackageSchema(pkg.id, version),
+		enabled: !!version,
+	});
+
 	const schema = data?.schema as IComponentSchema | undefined;
 	// Its triggers, then its actions.
 	const actions = schema ? componentNodes(schema) : [];
@@ -39,17 +53,20 @@ export const PackageDetail: React.FC<PackageDetailProps> = ({ pkg, installed, on
 	const board = useAtomValue(WorkflowAtom)?.data.board.base;
 	const unsupported = missingCapabilities(board, schema?.capabilities ?? []);
 
-	const onVersionChange = (value: string) => {
-		setVersionId(value);
-	};
-
 	const onAddComponent = () => {
-		onAddComponentCb?.(versionId);
+		if (version) onAddComponentCb?.(version);
 	};
 
 	const onRemoveComponent = () => {
-		onRemoveComponentCb?.(versionId);
-	}
+		onRemoveComponentCb?.();
+	};
+
+	// Another version picked for a component the workflow has: every component of it moves there.
+	const switching = installed && !!version && version !== installedVersion;
+	const onChangeVersion = () => {
+		onChangeVersionCb?.(version);
+		setPicked(undefined);
+	};
 
 	return (
 
@@ -122,19 +139,22 @@ export const PackageDetail: React.FC<PackageDetailProps> = ({ pkg, installed, on
 
 					<SectionLabel>Version</SectionLabel>
 
-					{pkg.versions.length > 1 ? (
-						<Select.Root value={versionId} onValueChange={onVersionChange}>
-							<Select.Trigger placeholder="Version" className="h-8" />
-							<Select.Content>
-								{pkg.versions.map(v => (
-									<Select.Item key={v.id} value={v.id}>{v.version}</Select.Item>
-								))}
-							</Select.Content>
-						</Select.Root>
-					) : (
-						<div className="flex items-center h-8 px-2.5 rounded-md bg-field border border-line-subtle">
-							<Text variant="dim" size="xs" font="mono">v{version?.version}</Text>
-						</div>
+					<Select.Root value={version} onValueChange={setPicked}>
+						<Select.Trigger placeholder="Version" className="h-8" />
+						<Select.Content>
+							{(versions?.versions ?? (version ? [version] : [])).map(v => (
+								<Select.Item key={v} value={v}>
+									{v}{v === installedVersion ? " · in this workflow" : v === versions?.recommended ? " · recommended" : ""}
+								</Select.Item>
+							))}
+						</Select.Content>
+					</Select.Root>
+
+					{versions && !versions.recommended && (
+						<Text variant="low" size="xs">No version builds against platform {platform} — the one picked may not run.</Text>
+					)}
+					{installed && (
+						<Text variant="low" size="xs">Every {pkg.name} of this workflow is on one version.</Text>
 					)}
 
 				</div>
@@ -181,7 +201,13 @@ export const PackageDetail: React.FC<PackageDetailProps> = ({ pkg, installed, on
 
 				{
 
-					installed ? (
+					switching ? (
+						<Button.Root variant="primary" size="md" className="w-full justify-center" onClick={onChangeVersion}>
+							<Button.Label>
+								Use v{version}
+							</Button.Label>
+						</Button.Root>
+					) : installed ? (
 						<Button.Root variant="destructive" size="md" className="w-full justify-center" onClick={onRemoveComponent}>
 							<Button.Icon>
 								<Trash size={14} />

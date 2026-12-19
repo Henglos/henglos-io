@@ -6,6 +6,7 @@ import type { Credential } from "@/domain/entities/Credential";
 import type { ICredentialRepository } from "@/domain/repositories/ICredentialRepository.repo";
 import type { IAccountPackageRepository } from "@/domain/repositories/IAccountPackageRepository.repo";
 import { SecretBox } from "./SecretBox.service";
+import { PackageVersionsService } from "./PackageVersions.service";
 import { CredentialMissing, CredentialNotFound, CredentialTypeNotFound, InvalidCredential } from "@/application/errors/Credential.error";
 
 /** A credential's fields, by name — in the clear. */
@@ -26,13 +27,17 @@ export class CredentialService {
 		@Inject("ICredentialRepository") private readonly credentialRepository: ICredentialRepository,
 		@Inject("IAccountPackageRepository") private readonly accountPackageRepository: IAccountPackageRepository,
 		private readonly secretBox: SecretBox,
+		private readonly packageVersions: PackageVersionsService,
 	) {}
 
 	/** The credential types the user's installed components declare — the first package declaring a name wins. */
 	async types(userId: string): Promise<CredentialTypeOut[]> {
 		const found = new Map<string, CredentialTypeOut>();
-		for (const accountPackage of await this.accountPackageRepository.findAllByUser(userId, { type: "component" })) {
-			const schema = accountPackage.pkg.schema as IComponentSchema;
+		const library = await this.accountPackageRepository.findAllByUser(userId, { type: "component" });
+		const described = await Promise.all(library.map((accountPackage) => this.packageVersions.newestKnown(accountPackage)));
+		for (const pkg of described) {
+			if (!pkg) continue;
+			const schema = pkg.schema as IComponentSchema;
 			for (const type of schema.credentials ?? []) {
 				if (!found.has(type.name)) found.set(type.name, { ...type, declaredBy: schema.displayName });
 			}

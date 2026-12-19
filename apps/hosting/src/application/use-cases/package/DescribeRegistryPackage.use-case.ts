@@ -8,8 +8,8 @@ import { PackageRegistryService } from '@/application/services/PackageRegistry.s
 
 /**
  * A package on the registry, by name — what the Library's Add package shows
- * before installing: every version, newest first, the one "latest" points
- * at, and which of them the account already has.
+ * before adding it: every version, newest first, the one "latest" points
+ * at, and whether the library already has it.
  */
 @Injectable()
 export class DescribeRegistryPackageUseCase {
@@ -27,16 +27,8 @@ export class DescribeRegistryPackageUseCase {
 
 		const found = await this.registryService.describePackage(name.trim(), this.registryService.resolveRegistryUrl(registry), token);
 
-		const installed = new Set(
-			(await this.accountPackageRepository.findAllByUser(userId))
-				.filter(accountPackage => accountPackage.pkg.spec === found.name)
-				.map(accountPackage => accountPackage.pkg.version),
-		);
-
-		return {
-			...found,
-			versions: found.versions.map(version => ({ ...version, installed: installed.has(version.version) })),
-		};
+		const inLibrary = !!await this.accountPackageRepository.findByUserName(userId, found.name);
+		return { ...found, inLibrary };
 
 	}
 

@@ -1,12 +1,10 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, Dialog, Text, emitToast } from "@henglosio/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Badge, Button, Text, emitToast } from "@henglosio/ui";
 import type { PackageListItem } from "@henglosio/shared";
 import type { IBoardSchema, ICapability, IComponentSchema } from "@henglosio/workflow";
-import { ArrowUpCircle, Blocks, Bluetooth, Box, CircuitBoard, EthernetPort, Gauge, History, Loader2, Network, PackagePlus, Trash, Usb, User, Wifi, X, Zap } from "lucide-react";
-import { gt, rcompare, valid } from "semver";
-import { addPackage, deletePackage, describeRegistryPackage, getPackageSchema } from "@shared/api";
-import { AddPackagePanel } from "./AddPackagePanel.component";
+import { Blocks, Bluetooth, Box, CircuitBoard, EthernetPort, Gauge, Loader2, Network, Trash, Usb, User, Wifi, X } from "lucide-react";
+import { deletePackage, describeRegistryPackage, getPackageSchema } from "@shared/api";
 import { componentNodes } from "@henglosio/workflow";
 import { NodeMark } from "@/features/studio/components/ActionIcon/ActionIcon.component";
 import { TriggerTag } from "@/features/studio/components/NodePorts/CardPort";
@@ -16,57 +14,48 @@ type LibraryPackageDetailProps = {
 	onClose: () => void;
 };
 
-/** The selected package: what it is, its versions (each removable), and what's inside it. */
+// The registry's versions shown before "and N older".
+const SHOWN_VERSIONS = 8;
+
+/**
+ * The selected package: what it is, what's inside it (its newest version), and
+ * the versions its registry has — each workflow picks one; the library only
+ * keeps the name.
+ */
 export const LibraryPackageDetail: React.FC<LibraryPackageDetailProps> = ({ pkg, onClose }) => {
 
 	const queryClient = useQueryClient();
 	const isBoard = pkg.type === "board";
 	const Icon = isBoard ? Blocks : Box;
 
-	// What's inside — read from the latest version's schema.
-	const latest = pkg.versions[0];
+	// What's inside — read from the newest version's schema.
 	const { data, isLoading } = useQuery({
-		queryKey: ["package-schema", latest?.id],
-		queryFn: () => getPackageSchema(latest!.id),
-		enabled: !!latest,
+		queryKey: ["package-schema", pkg.id, pkg.latest],
+		queryFn: () => getPackageSchema(pkg.id, pkg.latest ?? undefined),
 	});
 
-	// What the registry has: a version newer than any installed one is offered right here.
-	const [picking, setPicking] = useState(false);
-	const { data: registry } = useQuery({
+	const { data: registry, isLoading: loadingVersions, isError: registryDown } = useQuery({
 		queryKey: ["registry-package", pkg.packageName],
 		queryFn: () => describeRegistryPackage(pkg.packageName),
 		staleTime: 60_000,
 		retry: false,
 	});
-	const installedNewest = pkg.versions.map(v => v.version).filter(v => valid(v)).sort(rcompare)[0];
-	const newer = registry?.latest && valid(registry.latest) && (!installedNewest || gt(registry.latest, installedNewest))
-		? registry.latest
-		: null;
-	const { mutate: update, isPending: updating } = useMutation({
-		mutationFn: (version: string) => addPackage(`${pkg.packageName}@${version}`),
-		onSuccess: (_id, version) => {
-			queryClient.invalidateQueries({ queryKey: ["packages"] });
-			queryClient.invalidateQueries({ queryKey: ["registry-package", pkg.packageName] });
-			emitToast("success", `v${version} added to your library`);
-		},
-	});
+	const versions = registry?.versions ?? [];
 
-	const [removing, setRemoving] = useState<string | null>(null);
-	const removeVersion = async (versionId: string, version: string) => {
-		setRemoving(versionId);
+	const [removing, setRemoving] = useState(false);
+	const remove = async () => {
+		setRemoving(true);
 		try {
-			const { moved, detached } = await deletePackage(versionId);
+			const { detached } = await deletePackage(pkg.id);
 			await queryClient.invalidateQueries({ queryKey: ["packages"] });
 			await queryClient.invalidateQueries({ queryKey: ["workflow"] });
-			emitToast("success", `Removed v${version} from your library`);
-			// A board's workflows: moved to another version of it, or left without one.
-			for (const workflow of moved) emitToast("success", `"${workflow.name}" now runs on v${workflow.version}`);
+			emitToast("success", `Removed ${pkg.name} from your library`);
 			for (const workflow of detached) emitToast("warning", `"${workflow.name}" has no board now — pick one with Edit, on the hub`);
+			onClose();
 		} catch {
 			// the http interceptor already surfaces a detailed error toast
 		} finally {
-			setRemoving(null);
+			setRemoving(false);
 		}
 	};
 
@@ -99,62 +88,37 @@ export const LibraryPackageDetail: React.FC<LibraryPackageDetailProps> = ({ pkg,
 					<Text variant="low" size="xs" className="truncate">{pkg.author || "unknown"}</Text>
 				</div>
 
-				{newer && (
-					<div className="flex items-center gap-2 px-3 py-2 rounded-md border border-accent-line bg-accent-subtle">
-						<ArrowUpCircle size={14} className="shrink-0 text-accent" />
-						<Text variant="high" size="xs" className="flex-1 min-w-0">v{newer} is out</Text>
-						<Button.Root variant="primary" size="sm" disabled={updating} onClick={() => update(newer)}>
-							<Button.Icon>{updating ? <Loader2 size={12} className="animate-spin" /> : <PackagePlus size={12} />}</Button.Icon>
-							<Button.Label>Install</Button.Label>
-						</Button.Root>
-					</div>
-				)}
-
-				<Section
-					title="Versions"
-					count={pkg.versions.length}
-					action={
-						<Dialog.Root open={picking} onOpenChange={setPicking}>
-							<Dialog.Trigger asChild>
-								<button type="button" className="ml-auto flex items-center gap-1 text-fg-muted hover:text-fg cursor-pointer">
-									<History size={11} />
-									<Text variant="low" size="xs">Other versions</Text>
-								</button>
-							</Dialog.Trigger>
-							<Dialog.Overlay />
-							{picking && <AddPackagePanel initialName={pkg.packageName} onClose={() => setPicking(false)} />}
-						</Dialog.Root>
-					}
-				>
-					<div className="flex flex-col rounded-md border border-line-subtle divide-y divide-line-subtle overflow-hidden">
-						{pkg.versions.map((version, index) => (
-							<div key={version.id} className="group/version flex items-center gap-2 px-2.5 h-10">
-								<Text variant="high" size="sm" font="mono">v{version.version}</Text>
-								{/* The registry's "latest" — until it's known, the newest installed. */}
-								{(registry ? version.version === registry.latest : index === 0) && <Badge variant="success">latest</Badge>}
-								<Text variant="low" size="xs" font="mono" className="ml-auto truncate" title="Platform versions it works with">
-									platform {version.platform}
-								</Text>
-								<Button.Root
-									variant="ghost"
-									size="sm"
-									className="p-1.5! opacity-0 group-hover/version:opacity-100 focus-visible:opacity-100 transition-opacity"
-									onClick={() => removeVersion(version.id, version.version)}
-									disabled={removing !== null}
-									title={`Remove v${version.version} from your library`}
-								>
-									<Button.Icon>
-										{removing === version.id ? <Loader2 size={12} className="animate-spin" /> : <Trash size={12} />}
-									</Button.Icon>
-								</Button.Root>
-							</div>
-						))}
-					</div>
+				<Section title="Versions" count={registry ? versions.length : undefined}>
+					<Text variant="low" size="xs">Each workflow picks its version — when a component is added, or in the workflow&apos;s settings.</Text>
+					{loadingVersions && <Text variant="low" size="xs">Loading…</Text>}
+					{registryDown && <Text variant="low" size="xs">Its registry didn&apos;t answer.</Text>}
+					{versions.length > 0 && (
+						<div className="flex flex-col rounded-md border border-line-subtle divide-y divide-line-subtle overflow-hidden">
+							{versions.slice(0, SHOWN_VERSIONS).map(version => (
+								<div key={version.version} className="flex items-center gap-2 px-2.5 h-9">
+									<Text variant="high" size="sm" font="mono">v{version.version}</Text>
+									{version.version === registry?.latest && <Badge variant="success">latest</Badge>}
+									{version.deprecated && <Badge variant="default">deprecated</Badge>}
+									{version.publishedAt && (
+										<Text variant="low" size="xs" className="ml-auto">{new Date(version.publishedAt).toLocaleDateString()}</Text>
+									)}
+								</div>
+							))}
+							{versions.length > SHOWN_VERSIONS && (
+								<Text variant="low" size="xs" className="px-2.5 py-2">and {versions.length - SHOWN_VERSIONS} older</Text>
+							)}
+						</div>
+					)}
 				</Section>
 
 				{isBoard
 					? <BoardContents schema={data?.schema as IBoardSchema | undefined} loading={isLoading} />
 					: <ComponentContents schema={data?.schema as IComponentSchema | undefined} loading={isLoading} />}
+
+				<Button.Root variant="ghost" size="sm" className="self-start" onClick={remove} disabled={removing} title={`Remove ${pkg.name} from your library`}>
+					<Button.Icon>{removing ? <Loader2 size={12} className="animate-spin" /> : <Trash size={12} />}</Button.Icon>
+					<Button.Label>Remove from library</Button.Label>
+				</Button.Root>
 
 			</div>
 
@@ -265,12 +229,11 @@ const Fact: React.FC<{ icon: React.ReactNode; label: string; value: string }> = 
 	</div>
 );
 
-const Section: React.FC<{ title: string; count?: number; action?: React.ReactNode; children: React.ReactNode }> = ({ title, count, action, children }) => (
+const Section: React.FC<{ title: string; count?: number; children: React.ReactNode }> = ({ title, count, children }) => (
 	<section className="flex flex-col gap-2">
 		<div className="flex items-center gap-1.5">
 			<Text variant="low" size="xs" font="mono" className="uppercase tracking-wide">{title}</Text>
 			{count !== undefined && <Text variant="low" size="xs" className="tabular-nums">{count}</Text>}
-			{action}
 		</div>
 		{children}
 	</section>

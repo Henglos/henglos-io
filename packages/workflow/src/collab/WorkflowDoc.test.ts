@@ -23,6 +23,7 @@ const fixture = (): IWorkflowRuntime => ({
 	board: {
 		id: "board",
 		packageId: "pkg-board",
+		version: "1.0.0",
 		base: { name: "esp32" },
 		configurations: [{ id: "b-c1", base: { type: "text" }, binding: null, value: "x" }],
 		connection: null,
@@ -30,8 +31,8 @@ const fixture = (): IWorkflowRuntime => ({
 	},
 	start: action("start", "start", 0),
 	components: [
-		{ id: "comp-b", packageId: "pkg-1", alias: "led", base: { name: "led" }, actions: [action("a1", "comp-b", 10), action("a2", "comp-b", 20)] },
-		{ id: "comp-a", packageId: "pkg-2", alias: "btn", base: { name: "btn" }, actions: [] },
+		{ id: "comp-b", packageId: "pkg-1", version: "1.0.0", alias: "led", base: { name: "led" }, actions: [action("a1", "comp-b", 10), action("a2", "comp-b", 20)] },
+		{ id: "comp-a", packageId: "pkg-2", version: "2.0.0", alias: "btn", base: { name: "btn" }, actions: [] },
 	],
 	connections: [
 		{ id: "conn-2", source: "a1", target: "a2", sourceHandle: "o", targetHandle: "i" },

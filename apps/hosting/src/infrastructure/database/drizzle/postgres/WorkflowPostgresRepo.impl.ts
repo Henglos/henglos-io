@@ -13,18 +13,13 @@ import { PackageLink } from '@/domain/entities/PackageLink';
 import { Package } from '@/domain/entities/Package';
 import { AccountPackage } from '@/domain/entities/AccountPackage';
 import { and, count, eq, exists, or, sql } from 'drizzle-orm';
-import { packageLinks, packages, workflowComponents, workflows } from './schema';
+import { accountPackages, packageLinks, packages, workflowComponents, workflows } from './schema';
 
 type RawPkg = typeof packages.$inferSelect;
 
 type PackageLinkRow = typeof packageLinks.$inferSelect & {
 	package: RawPkg | null;
-	accountPackage: {
-		id: string;
-		userId: string;
-		token: string | null;
-		package: RawPkg;
-	} | null;
+	accountPackage: typeof accountPackages.$inferSelect | null;
 };
 
 type WorkflowRow = typeof workflows.$inferSelect & {
@@ -58,12 +53,7 @@ export class WorkflowPostgresRepo implements IWorkflowRepository {
 		const pkg = raw.package ? this.rawToPkg(raw.package) : null;
 
 		const accountPkg = raw.accountPackage
-			? new AccountPackage(
-					raw.accountPackage.id,
-					raw.accountPackage.userId,
-					this.rawToPkg(raw.accountPackage.package),
-					raw.accountPackage.token,
-				)
+			? new AccountPackage(raw.accountPackage.id, raw.accountPackage.userId, raw.accountPackage.name, raw.accountPackage.registry, raw.accountPackage.type, raw.accountPackage.token)
 			: null;
 
 		return new PackageLink(raw.id, raw.origin, pkg, accountPkg);
@@ -89,7 +79,7 @@ export class WorkflowPostgresRepo implements IWorkflowRepository {
 				packageLink: {
 					with: {
 						package: true,
-						accountPackage: { with: { package: true } },
+						accountPackage: true,
 					},
 				},
 			},
@@ -266,6 +256,14 @@ export class WorkflowPostgresRepo implements IWorkflowRepository {
 				collabState: Buffer.from(state),
 				updatedAt: new Date(),
 			}).where(eq(workflows.id, id)),
+		);
+
+	}
+
+	async replaceData(id: string, data: IWorkflowRuntime): Promise<void> {
+
+		await this.database.connection((db) =>
+			db.update(workflows).set({ data, collabState: null }).where(eq(workflows.id, id)),
 		);
 
 	}

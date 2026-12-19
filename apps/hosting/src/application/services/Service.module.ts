@@ -11,6 +11,7 @@ import { PlatformService } from "./Platform.service";
 import { PlatformModule } from "@/infrastructure/platform/Platform.module";
 import { DriverPairTokenCleanupService } from "./DriverPairTokenCleanup.service";
 import { PackageRegistryService } from "./PackageRegistry.service";
+import { PackageVersionsService } from "./PackageVersions.service";
 import { LocalPackagesService } from "./LocalPackages.service";
 import { WorkflowCollabService } from "./WorkflowCollab.service";
 import { SecretBox } from "./SecretBox.service";
@@ -38,6 +39,7 @@ import { WorkflowPackagesService } from "./WorkflowPackages.service";
 		DriverPairTokenCleanupService,
 		LocalPackagesService,
 		PackageRegistryService,
+		PackageVersionsService,
 		WorkflowCollabService,
 		SecretBox,
 		CredentialService,
@@ -56,6 +58,7 @@ import { WorkflowPackagesService } from "./WorkflowPackages.service";
 		PlatformService,
 		DriverPairTokenCleanupService,
 		PackageRegistryService,
+		PackageVersionsService,
 		WorkflowCollabService,
 		SecretBox,
 		CredentialService,

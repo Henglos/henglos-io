@@ -36,6 +36,8 @@ export interface IWorkflowRepository {
 	findCollabState(id: string): Promise<Uint8Array | null>;
 	/** Persists the collaborative doc: its JSON projection (`data`) and its Yjs state, together. */
 	saveCollabState(id: string, data: IWorkflowRuntime, state: Uint8Array): Promise<void>;
+	/** Rewrites `data` and drops the collaborative doc's state — the next one is built from `data`. */
+	replaceData(id: string, data: IWorkflowRuntime): Promise<void>;
 	delete(id: string): Promise<void>;
 	deleteAllByUser(userId: string): Promise<void>;
 }

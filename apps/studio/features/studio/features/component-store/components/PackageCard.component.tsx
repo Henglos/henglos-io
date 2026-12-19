@@ -5,13 +5,16 @@ import clsx from "clsx";
 
 type PackageCardProps = {
 	pkg: PackageListItem;
-	installed: boolean;
+	/** The version the workflow has it on — undefined when it isn't in the workflow. */
+	installedVersion: string | undefined;
 	onSelect: (pkg: PackageListItem) => void;
 };
 
-export const PackageCard: React.FC<PackageCardProps> = ({ pkg, installed, onSelect }) => {
+export const PackageCard: React.FC<PackageCardProps> = ({ pkg, installedVersion, onSelect }) => {
 
-	const primaryVersion = pkg.versions[0];
+	const installed = installedVersion !== undefined;
+	// The workflow's version, else the newest.
+	const shownVersion = installedVersion || pkg.latest;
 
 	return (
 
@@ -50,10 +53,10 @@ export const PackageCard: React.FC<PackageCardProps> = ({ pkg, installed, onSele
 					<Text variant="low" size="xs" className="truncate">{pkg.description}</Text>
 				)}
 
-				{primaryVersion && (
+				{shownVersion && (
 					<div className="flex items-center gap-1.5 mt-0.5 min-w-0">
 						<Text variant="low" size="xs" font="mono" className="shrink-0">
-							v{primaryVersion.version}{pkg.versions.length > 1 ? ` +${pkg.versions.length - 1}` : ""}
+							v{shownVersion}
 						</Text>
 						<Text variant="low" size="xs" className="shrink-0">·</Text>
 						<Text variant="low" size="xs" className="truncate">{pkg.author}</Text>

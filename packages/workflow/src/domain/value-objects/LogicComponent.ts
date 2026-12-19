@@ -162,6 +162,7 @@ export const isCoreComponent = (component: { packageId: string }) =>
 const logicComponent = (): IComponentRuntime => ({
 	id: LOGIC_COMPONENT_ID,
 	packageId: LOGIC_PACKAGE_ID,
+	version: "",
 	alias: LogicComponentSchema.displayName,
 	base: LogicComponentSchema,
 	actions: [],

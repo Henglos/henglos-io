@@ -11,11 +11,11 @@ export class CreateWorkflow {
 	private createBoard = new CreateBoard();
 	private createAction = new CreateAction();
 
-	execute(name: string, description: string, board: IBoardSchema, boardPackageId: string): IWorkflowRuntime {
+	execute(name: string, description: string, board: IBoardSchema, boardPackageId: string, boardVersion = ""): IWorkflowRuntime {
 		return {
 			name,
 			description,
-			board: this.createBoard.execute(board, boardPackageId),
+			board: this.createBoard.execute(board, boardPackageId, boardVersion),
 			start: this.createAction.execute(StartActionSchema, CORE_OWNER_ID),
 			components: [],
 			connections: [],

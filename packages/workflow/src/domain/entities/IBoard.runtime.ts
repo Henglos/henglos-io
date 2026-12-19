@@ -10,6 +10,8 @@ import { ActionRuntime } from "./IAction.runtime.js";
 export const BoardRuntime = zod.object({
 	id: zod.string(),
 	packageId: zod.string(),
+	// The board package's version the workflow is on (packageId names the package).
+	version: zod.string().default(""),
 	base: BoardSchema,
 	configurations: zod.array(ConfigurationRuntime),
 	connection: BoardConnectionStateSchema.nullable(),

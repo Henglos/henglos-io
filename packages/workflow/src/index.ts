@@ -74,6 +74,7 @@ export * from "./application/use-cases/connection/CreateConnection.use-case.js";
 // Use-cases — workflow
 export * from "./application/use-cases/workflow/CreateWorkflow.use-case.js";
 export * from "./application/use-cases/workflow/AddComponent.use-case.js";
+export * from "./application/use-cases/workflow/ChangePackageVersion.use-case.js";
 export * from "./application/use-cases/workflow/RemoveComponent.use-case.js";
 export * from "./application/use-cases/workflow/AddActionToComponent.use-case.js";
 export * from "./application/use-cases/workflow/RemoveActionFromComponent.use-case.js";

@@ -54,6 +54,7 @@ describe("ResolveBoardInstall", () => {
 		const install = new ResolveBoardInstall().execute(workflow);
 		expect(install.components).toEqual([{
 			packageId: "display-pkg",
+			version: "",
 			displayName: "Display",
 			module: "display",
 			actions: [{ displayName: "Print", module: "print", script: "src/print.py" }],
