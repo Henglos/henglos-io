@@ -1,5 +1,11 @@
 # @henglosio/workflow
 
+## 4.1.0
+
+### Minor Changes
+
+- Board and component runtimes carry the package `version`; new `ChangePackageVersion` use-case switches every instance of a package to another version, keeping configs and aliases and dropping actions the new version no longer has.
+
 ## 4.0.0
 
 ### Major Changes
